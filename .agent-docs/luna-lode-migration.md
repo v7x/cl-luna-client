@@ -2,7 +2,7 @@
 
 ## Decision
 
-Add `autolith-luna` as a thin ASDF system beside `luna.asd`. Depend on `luna`, never the reverse. Keep `luna/cli`, `luna/tests`, `build/luna` and completion usable without Autolith. A Luna-only installation must work without Slurm, clusterctl or cl-credentials.
+Build `autolith-luna` as a standalone lode beside `luna.asd`. Depend on `luna`, never the reverse. Keep `luna/cli`, `luna/tests`, `build/luna` and completion usable without Autolith. Design and test the lode using only Luna and Autolith.
 
 Target [Autolith v0.78.0](https://github.com/lambda-symbolics/autolith/releases/tag/v0.78.0) (`aa021b5`). On v0.77.8, prepare ordinary Lisp and offline tests only. Leave the current image and initialization files alone. First demonstrate a **catalog-only lode** in a disposable 0.78.0 instance. Add authorized inventory separately. Installation and activation never constitute permission to contact a controller.
 
@@ -31,7 +31,7 @@ Add `tests/lode-adapter.lisp` and a separate `make test-lode-adapter` target. Re
 
 ### 3. Test the inventory contract without credentials (before upgrade)
 
-In `lode/inventory.lisp`, define a provider interface for exactly three actions. Accept only an approved cluster alias and, for lists, a page. Use an injected fixture provider now. With no provider, deny the request before any I/O.
+In `lode/inventory.lisp`, implement exactly three actions against an injected read-only Luna client. Use a fake transport for tests. Only list actions accept a page number. With no configured client, deny reads before any I/O.
 
 | Operation | Luna API | Public result |
 |---|---|---|
@@ -39,7 +39,7 @@ In `lode/inventory.lisp`, define a provider interface for exactly three actions.
 | `node-list` | `luna:list-nodes` | Bounded node names |
 | `group-list` | `luna:list-groups` | Bounded group names |
 
-For direct Luna reads, supply a function transport to `luna:make-client` with `:policy :read` (the default is `:write`). Use the exported functions in `src/crud.lisp`. Return only the count or case-sensitive sorted names, 30 per page, with a continuation flag. Match the existing inventory protocol: pages 1 through 9,999,999, default 1, no page for count. Reject names outside 1 to 64 ASCII letters, digits, underscores or hyphens. Never return a response object, full record or daemon text.
+Supply a function transport to `luna:make-client` with `:policy :read` (the default is `:write`). Use the exported functions in `src/crud.lisp`. Return only the count or case-sensitive sorted names, 30 per page, with a continuation flag. Require a positive integer page, default 1. Bound output size and reject unsafe names. Never return a response object, full record or daemon text.
 
 **Verification:** Simulate both collections, empty and multi-page results, malformed records, denials and transport errors. Assert zero requests for invalid arguments. Test `:write` and `:admin` rejection, redaction and that no login files are accessed. A passing fixture is not authorization to enable live tools.
 
@@ -60,15 +60,13 @@ Register only `autolith-luna.operation-catalog` first via `autolith-asdf:defcomm
 
 **Go:** Prove fresh startup resolves the adjacent `luna.asd` and grammar from the intended export. The worker uses selected roots rather than the inherited registry. Check for an already registered system masking a bad package in the [runtime](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/runtime.lisp). Run `check-lode` explicitly even if verification skips the ASDF test step. Require an actual catalog call, clean restart and removal with zero network, prompts or credential access. Stop here on loader incompatibility.
 
-### 5. Enable inventory one provider at a time
+### 5. Enable standalone Luna inventory
 
-Add `autolith-luna.node-count`, `autolith-luna.node-list` and `autolith-luna.group-list` only after step 4. Select exactly one provider in trusted operator configuration, never via tool arguments. Treat lode code as trusted in-process Lisp. Require separate enforcement for access to credentials and for caller scope.
+After step 4, add `autolith-luna.node-count`, `autolith-luna.node-list` and `autolith-luna.group-list`. Configure one read-only Luna target per instance. The operator chooses the endpoint, trusted CA and authentication setup outside tool arguments. Keep the catalog available without a controller.
 
-- **Standalone:** For a dedicated single-scope instance, use an operator-provided read-only transport, pinned to one approved target. Keep authentication outside the image, for example behind a separately privileged local inventory service with a fixed action allowlist. Verify hostname and HTTPS chain on every network request, bound time and response size before buffering, and reject redirects. Do not silently use `luna:http-client`: native login can write tokens and its probe can skip certificate checks. If there is no suitable transport, ship the catalog first and keep live reads disabled.
-- **Existing clusterctl deployment:** Reuse `clusterctl/autolith:call` in `../clusterctl/autolith/session.lisp` via an optional bridge. Clusterctl owns approval, session state and revocation. Require the authentic caller workspace, active grant and matching cluster and Luna scope. The 0.78.0 handler lacks caller context. Until the host can supply it reliably, keep using the existing workspace-scoped integration. Never substitute the install path, current directory or model input.
-- **Optional named inventory:** `../cl-credentials/luna/README.md` describes a different protocol. Use only `luna-credentials/client:inventory` on the agent side, with operator-pinned service identity. Keep approval and store access outside Autolith. Never pass grant IDs through tool arguments, output or logs.
+Create the client on the first authorized read, never during installation, startup or verification. Use the same read-only client interface tested in step 3. Review `src/http.lisp` before reusing native authentication: the default probe can skip certificate checks and login can write tokens. Require verified HTTPS throughout, bound response size and time, and reject redirects. Keep secrets out of model output, logs and saved images.
 
-**Go:** Exercise missing, wrong-workspace, paused, expired, revoked and out-of-scope access with mock bridges. Stop on denial without retries or provider fallback. Test verified loopback HTTPS and invalid CA/hostname. For sibling integrations run `make check-inventory` or `make check-clusterctl` in the prepared disposable daemon environment, plus end-to-end calls through the lode. Recheck the standalone export without siblings.
+**Go:** Exercise all three tools against disposable loopback HTTPS. Test missing configuration, invalid CA, hostname mismatch, access denial and oversized replies. Confirm the lode never retries a denial with other credentials. Run these checks from a Luna-only export.
 
 ### 6. Install, accept and document rollback
 
@@ -82,8 +80,8 @@ Start normally. Inspect `(lodes)` and `(lode.info :system "autolith-luna")` afte
 
 Update `README.org` with installation, independent configuration, authorization boundaries, command examples and lifecycle instructions.
 
-**Acceptance:** Confirm catalog availability after restart, inventory denial before configuration, successful synthetic inventory after explicit authorization, and denial from an unauthorized workspace. Inspect logs and filesystem changes for credential exposure. Repeat `make check`. Use no real controller sessions or grants.
+**Acceptance:** Confirm catalog availability after restart, inventory denial before configuration and successful synthetic inventory against the configured test controller. Inspect logs and filesystem changes for credential exposure. Repeat `make check`. Use no production controller.
 
 **Rollback:** Deactivate and restart with the declaration present to check persistent disablement and tool removal. Uninstall while inactive, remove the declaration before the next startup, then restart and verify absence. Revoke external access separately. Remove 0.78-only initialization before returning to 0.77.8. Run `make check` again.
 
-**Release gate:** Accept the offline lode independently. Enable each inventory provider only after its own isolation, authorization and rollback tests pass. Treat broader read coverage, writes and admin actions as separate decisions.
+**Release gate:** Accept the offline lode independently. Enable standalone reads after the inventory, authorization and rollback checks pass. Treat broader read coverage, writes and admin actions as separate decisions.
