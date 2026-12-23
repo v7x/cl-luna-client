@@ -16,7 +16,7 @@
 ;; The policy switch belongs to Luna, not the upstream grammar export.
 (defparameter *grammar*
   (let* ((grammar (decode-json (uiop:read-file-string
-                                (asdf:system-relative-pathname :cl-luna "data/grammar.json")
+                                (asdf:system-relative-pathname :cl-luna-client "data/grammar.json")
                                 :external-format :utf-8)))
          (usage (getv grammar "usage"))
          (usage-end (position #\Newline usage))

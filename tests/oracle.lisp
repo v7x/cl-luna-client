@@ -86,7 +86,7 @@
   (unless (getv fixture "first") (oracle-replay fixture)))
 
 (defun test-oracle ()
-  (let* ((path (asdf:system-relative-pathname "cl-luna" "data/oracle.json"))
+  (let* ((path (asdf:system-relative-pathname "cl-luna-client" "data/oracle.json"))
          (fixtures (decode-json (uiop:read-file-string path)))
          (paths (getv fixtures "paths"))
          (failures nil))

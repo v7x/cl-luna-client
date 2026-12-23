@@ -1,17 +1,17 @@
 SBCL ?= sbcl
 PREFIX ?= /usr/local
-LOAD = $(SBCL) --no-sysinit --no-userinit --non-interactive --eval '(require :asdf)' --eval '(asdf:load-asd (truename "cl-luna.asd"))'
+LOAD = $(SBCL) --no-sysinit --no-userinit --non-interactive --eval '(require :asdf)' --eval '(asdf:load-asd (truename "cl-luna-client.asd"))'
 
 .PHONY: all test integration check check-daemon check-inventory install clean
 all: build/luna
 
-build/luna: cl-luna.asd $(wildcard src/*.lisp) data/grammar.json
+build/luna: cl-luna-client.asd $(wildcard src/*.lisp) data/grammar.json
 	mkdir -p build
-	$(LOAD) --eval '(asdf:load-system :cl-luna/cli)' \
+	$(LOAD) --eval '(asdf:load-system :cl-luna-client/cli)' \
 	  --eval '(sb-ext:save-lisp-and-die "$@" :executable t :save-runtime-options t :toplevel (function luna:main))'
 
 test:
-	$(LOAD) --eval '(asdf:test-system :cl-luna)'
+	$(LOAD) --eval '(asdf:test-system :cl-luna-client)'
 
 integration: build/luna
 	$(SBCL) --script tests/integration.lisp
@@ -32,7 +32,7 @@ check-host:
 # Keep legacy ASDF aliases outside the plugin source registry.
 standalone:
 	mkdir -p build
-	tar -cf build/cl-luna.tar cl-luna.asd Makefile README.org LICENSE.txt src/*.lisp data/*.json completions/luna $(filter-out tests/lode-host.lisp,$(wildcard tests/*.lisp)) tools/*.py \
+	tar -cf build/cl-luna-client.tar cl-luna-client.asd Makefile README.org LICENSE.txt src/*.lisp data/*.json completions/luna $(filter-out tests/lode-host.lisp,$(wildcard tests/*.lisp)) tools/*.py \
 	  --transform='s,^tools/standalone.asd.in$$,luna.asd,' tools/standalone.asd.in
 
 check-daemon: build/luna

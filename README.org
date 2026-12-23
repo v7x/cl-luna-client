@@ -81,8 +81,8 @@ From the project directory in SBCL:
 
 #+begin_src lisp
 (require :asdf)
-(asdf:load-asd (truename "cl-luna.asd"))
-(asdf:load-system :cl-luna)
+(asdf:load-asd (truename "cl-luna-client.asd"))
+(asdf:load-system :cl-luna-client)
 (let ((client (luna:http-client :policy :read :progress #'write-line)))
   (multiple-value-bind (nodes response) (luna:list-nodes client)
     (values (luna:keys nodes) (luna:response-status response))))
@@ -94,10 +94,10 @@ Use ~(luna:operations :class :read)~ to list exactly the read descriptors, or om
 
 ~luna:request~, ~luna:api~ and ~luna:send-request~ are trusted transport primitives. They do not enforce operation policy or redact their return values. Give an agent only checked named operations, not arbitrary Lisp or transport access. A delegating service must independently validate the operation, its arguments and the grant.
 
-Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-client :transport~ for offline use. Load ~:cl-luna/cli~ for the parser and rendering:
+Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-client :transport~ for offline use. Load ~:cl-luna-client/cli~ for the parser and rendering:
 
 #+begin_src lisp
-(asdf:load-system :cl-luna/cli)
+(asdf:load-system :cl-luna-client/cli)
 (let* ((client (luna:make-client
                 :transport (lambda (request)
                              (assert (equal (luna:request-path request) "/config/node"))
@@ -107,13 +107,13 @@ Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-
   (luna:render-result (luna:execute client inv)))
 #+end_src
 
-Use ~cl-luna/tests~ for the standalone tests. For older ASDF callers, run ~make standalone~ and extract ~build/cl-luna.tar~ into an empty directory. In that distribution only, use ~luna~, ~luna/cli~ and ~luna/tests~ as forwarding names. Keep the archive and plugin checkout on separate ASDF registries: in this checkout ~luna~ names the Autolith lode.
+Use ~cl-luna-client/tests~ for the standalone tests. For older ASDF callers, run ~make standalone~ and extract ~build/cl-luna-client.tar~ into an empty directory. In that distribution only, use ~luna~, ~luna/cli~ and ~luna/tests~ as forwarding names. Keep the archive and plugin checkout on separate ASDF registries: in this checkout ~luna~ names the Autolith lode.
 
 * Autolith 0.78
 
 ** Local installation and rollback
 
-Place a clean checkout in =~/common-lisp/local-luna/= and add the following to the global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=). Register the directory explicitly so ASDF can find ~cl-luna~ during verification.
+Place a clean checkout in =~/common-lisp/local-luna/= and add the following to the global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=). Register the directory explicitly so ASDF can find ~cl-luna-client~ during verification.
 
 #+begin_src lisp
 (in-package :autolith)

@@ -61,7 +61,7 @@
 (unless (equal *stage* "removed")
   (assert (equal (configuration-user-init-path *host-config*)
                  (lode-declaration-pathname (lode-declaration-find "luna"))))
-  (assert (equal *export* (asdf:system-source-directory "cl-luna"))))
+  (assert (equal *export* (asdf:system-source-directory "cl-luna-client"))))
 
 (when (equal *stage* "install")
   (check-install)
@@ -111,7 +111,7 @@
   (check-registrations t)
   (assert (equal *export* (asdf:system-source-directory "luna")))
   (assert (equal (truename (merge-pathnames "data/grammar.json" *export*))
-                 (asdf:system-relative-pathname "cl-luna" "data/grammar.json")))
+                 (asdf:system-relative-pathname "cl-luna-client" "data/grammar.json")))
   (assert (search "luna" (run-operation "list")))
   (let ((info (run-operation "info")))
     (assert (= 233 (loop for family in *families*

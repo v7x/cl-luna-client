@@ -13,7 +13,7 @@ for version in 0.78.0 0.78.1; do
     root=$tmp/$version
     export_dir=$root/common-lisp/local-luna
     mkdir -p "$export_dir" "$root/config/autolith" "$root/work"
-    cp -R cl-luna.asd luna.asd src lode data LICENSE.txt README.org "$export_dir/"
+    cp -R cl-luna-client.asd luna.asd src lode data LICENSE.txt README.org "$export_dir/"
     cp tests/lode-host.lisp "$root/work/"
     cat > "$root/config/autolith/init.lisp" <<'LISP'
 (in-package :autolith)

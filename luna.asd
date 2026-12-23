@@ -2,7 +2,7 @@
   :defsystem-depends-on ("autolith-asdf")
   :class autolith-asdf:system
   :version "0.1.0"
-  :depends-on ("autolith-manager" "cl-luna")
+  :depends-on ("autolith-manager" "cl-luna-client")
   :capabilities ("tool")
   :activate "luna-lode:activate"
   :components ((:module "lode"
