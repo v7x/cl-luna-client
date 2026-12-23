@@ -1,0 +1,93 @@
+(in-package #:luna)
+
+(defun image-tag-show (client name)
+  (let* ((data (api client :get (path "config" "osimagetag" name)))
+         (tags (safe-response-copy (getv data "config" "osimagetag"))))
+    (unless (hash-table-p tags)
+      (fail "OSImage Tags is not found for ~A." name))
+    (make-result
+     :data tags :view :table :title (format nil " << OSImage Tags for ~A >>" name)
+     :fields '("Tags" "OSImage" "Details")
+     :rows (loop for key in (keys tags) for tag = (getv tags key)
+                 collect (list key (getv tag "osimage")
+                               (with-output-to-string (out)
+                                 (dolist (field (keys tag))
+                                   (unless (equal field "name")
+                                     (format out "~A = ~A ~%" field (text (getv tag field)))))))))))
+
+(defun image-tag (client inv)
+  (let ((action (third (invocation-path inv)))
+        (name (arg inv "name")) (tag (arg inv "tag")))
+    (cond
+      ((null action)
+       ;; Bare `osimage tag` lists every image's tags.
+       (crud client (make-invocation :path '("osimagetag" "list")
+                                     :args (invocation-args inv))
+             :table "osimagetag"))
+      ((equal action "show") (image-tag-show client name))
+      ((equal action "change")
+       (config-write client :post (path "config" "osimage" name "tag")
+                     (config-envelope "osimage" name (obj "tag" tag)) 204)
+       (message-result (format nil "OSImage ~A Tag ~A is Updated." name tag)))
+      ((equal action "remove")
+       (let* ((response (request client :get (path "config" "osimage" name "osimagetag" tag "_delete")))
+              (body (response-body response)))
+         (unless (= (response-status response) 204)
+           (error 'daemon-error :status (response-status response)
+                  :message (if (truth body) (text (response-message response))
+                               (format nil "Tag ~A could not be removed from ~A." tag name))))
+         (message-result (format nil "OSImage ~A Tag ~A is removed." name tag))))
+      (t (fail "Unknown osimage tag action ~A" action)))))
+
+(defun image-job (client inv action)
+  (let* ((name (arg inv "name"))
+         (clone (equal action "clone"))
+         (certs (equal action "updatecerts"))
+         (post (or clone (equal action "kernel")))
+         (route (path "config" "osimage" name
+                      (if (equal action "kernel") action (format nil "_~A" action))))
+         (fields (when post (config-fields inv)))
+         (failure (cond (clone "not Cloned") (certs "certificates not updated")
+                        (t "not Packed"))))
+    (multiple-value-bind (data response)
+        (if post
+            (call-with-prepared-fields client inv "osimage" fields
+              (lambda (prepared)
+                (api client :post route :body (config-envelope "osimage" name prepared))))
+            (api client :get route))
+      (let ((status (response-status response)))
+        (cond
+          ;; Clones without file copies and bare kernel changes can finish inline.
+          ((and clone (= status 201)))
+          ((and (equal action "kernel") (= status 204))
+           (return-from image-job
+             (message-result (format nil "OSImage ~A Kernel is updated." name))))
+          ((= status 200)
+           (unless clone (progress client "Image operation queued."))
+           (let ((id (getv data "request_id")))
+             (unless (truth id)
+               (fail "[ FAILED ] Image ~A ~A: missing request_id." name failure))
+             (unless (poll-job client id "config" :system "osimage")
+               (fail "[ FAILED ] Image ~A ~A." name failure))))
+          (t (fail "[ FAILED ] Image ~A ~A: HTTP ~D." name failure status))))
+      (make-result :view :message :data (presentation-metadata data '("request_id"))
+                   :message (if clone
+                                (format nil "[========] OSImage ~A Cloned." (arg inv "newosimage"))
+                                (format nil "[========] Image ~A ~A." name
+                                        (if certs "certificates updated" "Packed")))))))
+
+(defun handle-osimage (client inv)
+  (let ((action (second (invocation-path inv))))
+    (cond
+      ((equal action "tag") (image-tag client inv))
+      ((equal action "cancel")
+        (api client :get (path "config" "osimage" (arg inv "name") "_cancel"))
+        (message-result "Pack cancellation requested."))
+      ((member action '("pack" "clone" "kernel" "updatecerts") :test #'equal)
+       (image-job client inv action))
+      ((null action)
+       (warn-user "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'member', 'pack', 'cancel', 'kernel', 'tag', 'updatecerts'].")
+       (make-result :view :silent))
+      (t (crud client inv)))))
+
+(register-handler "osimage" #'handle-osimage)

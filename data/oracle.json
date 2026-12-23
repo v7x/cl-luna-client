@@ -1,0 +1,5649 @@
+{
+  "paths": [
+    {
+      "argv": [
+        "cluster",
+        "show"
+      ],
+      "args": {
+        "command": "cluster",
+        "action": "show"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cluster",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "cluster",
+        "showmounts"
+      ],
+      "args": {
+        "command": "cluster",
+        "action": "showmounts"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cluster/mounts",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "cluster",
+        "addmount",
+        "-qmnt",
+        "mount1"
+      ],
+      "args": {
+        "command": "cluster",
+        "action": "addmount",
+        "mount": "mount1"
+      }
+    },
+    {
+      "argv": [
+        "cluster",
+        "removemount",
+        "path1"
+      ],
+      "args": {
+        "command": "cluster",
+        "action": "removemount",
+        "path": "path1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/cluster/mounts/_remove",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "cluster": {
+              "path": "path1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "cluster",
+        "change"
+      ],
+      "args": {
+        "command": "cluster",
+        "action": "change",
+        "mounts": false
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/cluster",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "cluster": {}
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "cloud",
+        "list"
+      ],
+      "args": {
+        "command": "cloud",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cloud",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "cloud",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "cloud",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cloud/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "cloud",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "cloud",
+        "action": "add",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cloud/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "cloud",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "cloud",
+        "action": "change",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cloud/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "cloud",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "cloud",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cloud/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "list"
+      ],
+      "args": {
+        "command": "network",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "add",
+        "name1",
+        "-N",
+        "network1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "add",
+        "name": "name1",
+        "network": "network1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "change",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "rename",
+        "name1",
+        "newnetname1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "rename",
+        "name": "name1",
+        "newnetname": "newnetname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/network/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "network": {
+              "name1": {
+                "name": "name1",
+                "newnetname": "newnetname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "reserve",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "reserve",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network/name1/_member",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "ipinfo",
+        "name1",
+        "ipaddress1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "ipinfo",
+        "name": "name1",
+        "ipaddress": "ipaddress1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network/name1/ipaddress1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "nextip",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "nextip",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/network/name1/_nextfreeip",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "dns",
+        "name1",
+        "list"
+      ],
+      "args": {
+        "command": "network",
+        "action": "dns",
+        "name": "name1",
+        "dns": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/dns/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "dns",
+        "name1",
+        "add",
+        "host1",
+        "ipaddress1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "dns",
+        "name": "name1",
+        "dns": "add",
+        "host": "host1",
+        "ipaddress": "ipaddress1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/dns/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "dns": {
+              "name1": [
+                {
+                  "host": "host1",
+                  "ipaddress": "ipaddress1"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "dns",
+        "name1",
+        "change",
+        "host1",
+        "ipaddress1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "dns",
+        "name": "name1",
+        "dns": "change",
+        "host": "host1",
+        "ipaddress": "ipaddress1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/dns/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "dns": {
+              "name1": [
+                {
+                  "host": "host1",
+                  "ipaddress": "ipaddress1",
+                  "replace": true
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "dns",
+        "name1",
+        "remove",
+        "host1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "dns",
+        "name": "name1",
+        "dns": "remove",
+        "host": "host1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/dns/name1/host1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "route",
+        "list"
+      ],
+      "args": {
+        "command": "network",
+        "action": "route",
+        "route": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/route",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "route",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "route",
+        "route": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/route/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "route",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "route",
+        "route": "add",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/route/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "route": {
+              "name1": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "route",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "route",
+        "route": "change",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/route/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "route": {
+              "name1": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "route",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "route",
+        "route": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/route/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "list"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "member",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "member",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1/_member",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "add",
+        "name": "name1",
+        "grab_filesystems": false,
+        "grab_exclude": false,
+        "kerneloptions": false,
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "change",
+        "name": "name1",
+        "grab_filesystems": false,
+        "grab_exclude": false,
+        "kerneloptions": false,
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "clone",
+        "name1",
+        "newosimage1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "clone",
+        "name": "name1",
+        "grab_filesystems": false,
+        "grab_exclude": false,
+        "kerneloptions": false,
+        "comment": false,
+        "newosimage": "newosimage1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/osimage/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "osimage": {
+              "name1": {
+                "name": "name1",
+                "newosimage": "newosimage1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "rename",
+        "name1",
+        "newosimage1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "rename",
+        "name": "name1",
+        "newosimage": "newosimage1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/osimage/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "osimage": {
+              "name1": {
+                "name": "name1",
+                "newosimage": "newosimage1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "pack",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "pack",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1/_pack",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "cancel",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "cancel",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1/_cancel",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "updatecerts",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "updatecerts",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimage/name1/_updatecerts",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "kernel",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "kernel",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/osimage/name1/kernel",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "osimage": {
+              "name1": {
+                "name": "name1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "tag",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "tag",
+        "tag_action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimagetag/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "tag",
+        "change",
+        "name1",
+        "tag1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "tag",
+        "tag_action": "change",
+        "name": "name1",
+        "tag": "tag1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/osimage/name1/tag",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "osimage": {
+              "name1": {
+                "tag": "tag1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "osimage",
+        "tag",
+        "remove",
+        "name1",
+        "tag1"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "tag",
+        "tag_action": "remove",
+        "name": "name1",
+        "tag": "tag1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "//config/osimage/name1/osimagetag/tag1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "list"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/bmcsetup",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/bmcsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "member",
+        "name1"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "member",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/bmcsetup/name1/_member",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "add",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/bmcsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "change",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/bmcsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "clone",
+        "name1",
+        "newbmcname1"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "clone",
+        "name": "name1",
+        "comment": false,
+        "newbmcname": "newbmcname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/bmcsetup/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "bmcsetup": {
+              "name1": {
+                "name": "name1",
+                "newbmcname": "newbmcname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "rename",
+        "name1",
+        "newbmcname1"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "rename",
+        "name": "name1",
+        "newbmcname": "newbmcname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/bmcsetup/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "bmcsetup": {
+              "name1": {
+                "name": "name1",
+                "newbmcname": "newbmcname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "bmcsetup",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/bmcsetup/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "list"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "member",
+        "name1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "member",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1/_member",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "add",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "change",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "clone",
+        "name1",
+        "newredfishsetupname1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "clone",
+        "name": "name1",
+        "comment": false,
+        "newredfishsetupname": "newredfishsetupname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/redfishsetup/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "redfishsetup": {
+              "name1": {
+                "name": "name1",
+                "newredfishsetupname": "newredfishsetupname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "rename",
+        "name1",
+        "newredfishsetupname1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "rename",
+        "name": "name1",
+        "newredfishsetupname": "newredfishsetupname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/redfishsetup/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "redfishsetup": {
+              "name1": {
+                "name": "name1",
+                "newredfishsetupname": "newredfishsetupname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "addaccount",
+        "name1",
+        "account1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "addaccount",
+        "name": "name1",
+        "account": "account1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "changeaccount",
+        "name1",
+        "account1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "changeaccount",
+        "name": "name1",
+        "account": "account1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "redfishsetup",
+        "removeaccount",
+        "name1",
+        "account1"
+      ],
+      "args": {
+        "command": "redfishsetup",
+        "action": "removeaccount",
+        "name": "name1",
+        "account": "account1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/redfishsetup/name1/account1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "biosconfig",
+        "list"
+      ],
+      "args": {
+        "command": "biosconfig",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/biosconfig",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "biosconfig",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "biosconfig",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/biosconfig/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "biosconfig",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "biosconfig",
+        "action": "change",
+        "name": "name1",
+        "grab_exclude": false,
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/biosconfig/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "biosconfig",
+        "clone",
+        "name1",
+        "newbiosname1"
+      ],
+      "args": {
+        "command": "biosconfig",
+        "action": "clone",
+        "name": "name1",
+        "newbiosname": "newbiosname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "name": "name1",
+                "newbiosname": "newbiosname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "biosconfig",
+        "rename",
+        "name1",
+        "newbiosname1"
+      ],
+      "args": {
+        "command": "biosconfig",
+        "action": "rename",
+        "name": "name1",
+        "newbiosname": "newbiosname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "name": "name1",
+                "newbiosname": "newbiosname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "biosconfig",
+        "status"
+      ],
+      "args": {
+        "command": "biosconfig",
+        "action": "status"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/biosconfig/status",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "biosconfig",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "biosconfig",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/biosconfig/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "firmwarecatalog",
+        "list"
+      ],
+      "args": {
+        "command": "firmwarecatalog",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/firmwarecatalog",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "firmwarecatalog",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "firmwarecatalog",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/firmwarecatalog/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "firmwarecatalog",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "firmwarecatalog",
+        "action": "add",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/firmwarecatalog/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "firmwarecatalog",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "firmwarecatalog",
+        "action": "change",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/firmwarecatalog/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "firmwarecatalog",
+        "rename",
+        "name1",
+        "newfirmwarename1"
+      ],
+      "args": {
+        "command": "firmwarecatalog",
+        "action": "rename",
+        "name": "name1",
+        "newfirmwarename": "newfirmwarename1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/firmwarecatalog/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "firmwarecatalog": {
+              "name1": {
+                "name": "name1",
+                "newfirmwarename": "newfirmwarename1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "firmwarecatalog",
+        "status"
+      ],
+      "args": {
+        "command": "firmwarecatalog",
+        "action": "status"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/firmwarecatalog/status",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "firmwarecatalog",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "firmwarecatalog",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/firmwarecatalog/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "list"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "add",
+        "name": "name1",
+        "ztpconfig": false,
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "change",
+        "name": "name1",
+        "ztpconfig": false,
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "clone",
+        "name1",
+        "newswitchname1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "clone",
+        "name": "name1",
+        "newswitchname": "newswitchname1",
+        "ztpconfig": false,
+        "comment": false
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/switch/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "switch": {
+              "name1": {
+                "name": "name1",
+                "newswitchname": "newswitchname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "rename",
+        "name1",
+        "newswitchname1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "rename",
+        "name": "name1",
+        "newswitchname": "newswitchname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/switch/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "switch": {
+              "name1": {
+                "name": "name1",
+                "newswitchname": "newswitchname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "listinterface",
+        "name1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "listinterface",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch/name1/interfaces",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "showinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "showinterface",
+        "name": "name1",
+        "interface": "interface1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch/name1/interfaces/interface1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "changeinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "changeinterface",
+        "name": "name1",
+        "interface": "interface1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/switch/name1/interfaces",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "switch": {
+              "name1": {
+                "interfaces": [
+                  {
+                    "interface": "interface1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "removeinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "removeinterface",
+        "name": "name1",
+        "interface": "interface1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/switch/name1/interfaces/interface1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "switch",
+        "renameinterface",
+        "name1",
+        "interface1",
+        "newinterfacename1"
+      ],
+      "args": {
+        "command": "switch",
+        "action": "renameinterface",
+        "name": "name1",
+        "interface": "interface1",
+        "newinterfacename": "newinterfacename1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/switch/name1/interfaces",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "switch": {
+              "name1": {
+                "interfaces": [
+                  {
+                    "interface": "interface1",
+                    "newinterfacename": "newinterfacename1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "otherdev",
+        "list"
+      ],
+      "args": {
+        "command": "otherdev",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/otherdev",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "otherdev",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "otherdev",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/otherdev/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "otherdev",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "otherdev",
+        "action": "add",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/otherdev/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "otherdev",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "otherdev",
+        "action": "change",
+        "name": "name1",
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/otherdev/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "otherdev",
+        "clone",
+        "name1",
+        "newotherdevname1"
+      ],
+      "args": {
+        "command": "otherdev",
+        "action": "clone",
+        "name": "name1",
+        "newotherdevname": "newotherdevname1",
+        "comment": false
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/otherdev/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "otherdev": {
+              "name1": {
+                "name": "name1",
+                "newotherdevname": "newotherdevname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "otherdev",
+        "rename",
+        "name1",
+        "newotherdevname1"
+      ],
+      "args": {
+        "command": "otherdev",
+        "action": "rename",
+        "name": "name1",
+        "newotherdevname": "newotherdevname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/otherdev/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "otherdev": {
+              "name1": {
+                "name": "name1",
+                "newotherdevname": "newotherdevname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "otherdev",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "otherdev",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/otherdev/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "list"
+      ],
+      "args": {
+        "command": "group",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "showdisklayout",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "showdisklayout",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1/disklayout",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "showmounts",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "showmounts",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1/mounts",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "addmount",
+        "name1",
+        "-qmnt",
+        "mount1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "addmount",
+        "name": "name1",
+        "mount": "mount1"
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "removemount",
+        "name1",
+        "path1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "removemount",
+        "name": "name1",
+        "path": "path1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1/mounts/_remove",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {
+                "path": "path1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "assignprofile",
+        "name1",
+        "profile1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "assignprofile",
+        "name": "name1",
+        "profile": "profile1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1/profiles",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {
+                "profile": "profile1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "unassignprofile",
+        "name1",
+        "profile1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "unassignprofile",
+        "name": "name1",
+        "profile": "profile1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1/profiles/_unassign",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {
+                "profile": "profile1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "member",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "member",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1/_member",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "verbose": false,
+        "command": "group",
+        "action": "add",
+        "name": "name1",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "options": false,
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "verbose": false,
+        "command": "group",
+        "action": "change",
+        "name": "name1",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "options": false,
+        "comment": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "clone",
+        "name1",
+        "newgroupname1"
+      ],
+      "args": {
+        "verbose": false,
+        "command": "group",
+        "action": "clone",
+        "name": "name1",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "options": false,
+        "comment": false,
+        "newgroupname": "newgroupname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {
+                "name": "name1",
+                "newgroupname": "newgroupname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "rename",
+        "name1",
+        "newgroupname1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "rename",
+        "name": "name1",
+        "newgroupname": "newgroupname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {
+                "name": "name1",
+                "newgroupname": "newgroupname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "ospush",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "ospush",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1/_ospush",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {
+                "name": "name1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "biospush",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "biospush",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1/_biospush",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "firmwarepush",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "firmwarepush",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/group/name1/_firmwarepush",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "group": {
+              "name1": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "listinterface",
+        "name1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "listinterface",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1/interfaces",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "showinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "showinterface",
+        "name": "name1",
+        "interface": "interface1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1/interfaces/interface1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "changeinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "changeinterface",
+        "name": "name1",
+        "interface": "interface1",
+        "options": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "removeinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "removeinterface",
+        "name": "name1",
+        "interface": "interface1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1/interfaces/interface1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "group",
+        "renameinterface",
+        "name1",
+        "interface1",
+        "newinterfacename1"
+      ],
+      "args": {
+        "command": "group",
+        "action": "renameinterface",
+        "name": "name1",
+        "interface": "interface1",
+        "newinterfacename": "newinterfacename1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/group/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "list"
+      ],
+      "args": {
+        "command": "node",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "add",
+        "name1",
+        "-g",
+        "group1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "add",
+        "name": "name1",
+        "group": "group1",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "comment": false,
+        "options": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "change",
+        "name": "name1",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "comment": false,
+        "options": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "clone",
+        "name1",
+        "newnodename1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "clone",
+        "name": "name1",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "comment": false,
+        "options": false,
+        "newnodename": "newnodename1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "rename",
+        "name1",
+        "newnodename1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "rename",
+        "name": "name1",
+        "newnodename": "newnodename1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/node/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "node": {
+              "name1": {
+                "name": "name1",
+                "newnodename": "newnodename1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "osgrab",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "osgrab",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "ospush",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "ospush",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "listinterface",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "listinterface",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1/interfaces",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "showinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "showinterface",
+        "name": "name1",
+        "interface": "interface1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1/interfaces/interface1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "changeinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "changeinterface",
+        "name": "name1",
+        "interface": "interface1",
+        "options": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "removeinterface",
+        "name1",
+        "interface1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "removeinterface",
+        "name": "name1",
+        "interface": "interface1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1/interfaces/interface1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "renameinterface",
+        "name1",
+        "interface1",
+        "newinterfacename1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "renameinterface",
+        "name": "name1",
+        "interface": "interface1",
+        "newinterfacename": "newinterfacename1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "biosgrab",
+        "name1",
+        "-b",
+        "biosconfig1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "biosgrab",
+        "name": "name1",
+        "biosconfig": "biosconfig1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/node/name1/_biosgrab",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "node": {
+              "name1": {
+                "biosconfig": "biosconfig1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "biospush",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "biospush",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/node/name1/_biospush",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "node": {
+              "name1": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "firmwarepush",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "firmwarepush",
+        "name": "name1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/node/name1/_firmwarepush",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "node": {
+              "name1": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "listinventory"
+      ],
+      "args": {
+        "command": "node",
+        "action": "listinventory"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/inventory",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "showdisklayout",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "showdisklayout",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1/disklayout",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "showmounts",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "showmounts",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1/mounts",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "addmount",
+        "name1",
+        "-qmnt",
+        "mount1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "addmount",
+        "name": "name1",
+        "mount": "mount1"
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "removemount",
+        "name1",
+        "path1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "removemount",
+        "name": "name1",
+        "path": "path1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/node/name1/mounts/_remove",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "node": {
+              "name1": {
+                "path": "path1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "assignprofile",
+        "name1",
+        "profile1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "assignprofile",
+        "name": "name1",
+        "profile": "profile1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/node/name1/profiles",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "node": {
+              "name1": {
+                "profile": "profile1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "unassignprofile",
+        "name1",
+        "profile1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "unassignprofile",
+        "name": "name1",
+        "profile": "profile1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/node/name1/profiles/_unassign",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "node": {
+              "name1": {
+                "profile": "profile1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "showinventory",
+        "name1"
+      ],
+      "args": {
+        "command": "node",
+        "action": "showinventory",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node/name1/inventory",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "refreshinventory"
+      ],
+      "args": {
+        "command": "node",
+        "action": "refreshinventory"
+      }
+    },
+    {
+      "argv": [
+        "node",
+        "setupredfish"
+      ],
+      "args": {
+        "command": "node",
+        "action": "setupredfish"
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "list",
+        "node",
+        "name1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "list",
+        "entity": "node",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/node/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "list",
+        "cluster"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "list",
+        "entity": "cluster"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/cluster",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "list",
+        "group",
+        "name1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "list",
+        "entity": "group",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/group/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "show",
+        "node",
+        "name1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "show",
+        "entity": "node",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/node/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "show",
+        "cluster"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "show",
+        "entity": "cluster"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/cluster",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "show",
+        "group",
+        "name1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "show",
+        "entity": "group",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/group/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "add",
+        "node",
+        "name1",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "add",
+        "entity": "node",
+        "name": "name1",
+        "secret": "secret1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/node/name1/secret1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "add",
+        "group",
+        "name1",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "add",
+        "entity": "group",
+        "name": "name1",
+        "secret": "secret1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/group/name1/secret1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "add",
+        "cluster",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "add",
+        "entity": "cluster",
+        "secret": "secret1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/cluster/secret1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "change",
+        "node",
+        "name1",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "change",
+        "entity": "node",
+        "name": "name1",
+        "secret": "secret1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/node/name1/secret1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "change",
+        "group",
+        "name1",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "change",
+        "entity": "group",
+        "name": "name1",
+        "secret": "secret1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/group/name1/secret1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "change",
+        "cluster",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "change",
+        "entity": "cluster",
+        "secret": "secret1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/cluster/secret1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "clone",
+        "node",
+        "name1",
+        "secret1",
+        "newsecretname1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "clone",
+        "entity": "node",
+        "name": "name1",
+        "secret": "secret1",
+        "newsecretname": "newsecretname1",
+        "content": false
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/secrets/node/name1/secret1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "secrets": {
+              "node": {
+                "name1": [
+                  {
+                    "newsecretname": "newsecretname1",
+                    "name": "secret1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "clone",
+        "group",
+        "name1",
+        "secret1",
+        "newsecretname1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "clone",
+        "entity": "group",
+        "name": "name1",
+        "secret": "secret1",
+        "newsecretname": "newsecretname1",
+        "content": false
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/secrets/group/name1/secret1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "secrets": {
+              "group": {
+                "name1": [
+                  {
+                    "newsecretname": "newsecretname1",
+                    "name": "secret1"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "clone",
+        "cluster",
+        "secret1",
+        "newsecretname1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "clone",
+        "entity": "cluster",
+        "secret": "secret1",
+        "newsecretname": "newsecretname1",
+        "content": false
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/secrets/cluster/secret1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "secrets": {
+              "cluster": [
+                {
+                  "name": "secret1",
+                  "newsecretname": "newsecretname1"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "remove",
+        "node",
+        "name1",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "remove",
+        "entity": "node",
+        "name": "name1",
+        "secret": "secret1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/node/name1/secret1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "remove",
+        "group",
+        "name1",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "remove",
+        "entity": "group",
+        "name": "name1",
+        "secret": "secret1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/group/name1/secret1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "remove",
+        "cluster",
+        "secret1"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "remove",
+        "entity": "cluster",
+        "secret": "secret1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets/cluster/secret1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "list"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "add",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "change",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "clone",
+        "name1",
+        "newprofilename1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "clone",
+        "name": "name1",
+        "newprofilename": "newprofilename1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/profiles/name1/_clone",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "profiles": {
+              "name1": {
+                "newprofilename": "newprofilename1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "member",
+        "name1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "member",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1/_member",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "rename",
+        "name1",
+        "newprofilename1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "rename",
+        "name": "name1",
+        "newprofilename": "newprofilename1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/profiles/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "profiles": {
+              "name1": {
+                "newprofilename": "newprofilename1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "status"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "status"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/status",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "addfile",
+        "name1",
+        "file1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "addfile",
+        "name": "name1",
+        "file": "file1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "changefile",
+        "name1",
+        "file1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "changefile",
+        "name": "name1",
+        "file": "file1",
+        "content": false
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "profile",
+        "removefile",
+        "name1",
+        "file1"
+      ],
+      "args": {
+        "command": "profile",
+        "action": "removefile",
+        "name": "name1",
+        "file": "file1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/profiles/name1/file1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "boot",
+        "status"
+      ],
+      "args": {
+        "command": "boot",
+        "action": "status"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/node",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dhcp",
+        "start"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dhcp",
+        "action": "start"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dhcp/start",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dhcp",
+        "stop"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dhcp",
+        "action": "stop"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dhcp/stop",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dhcp",
+        "restart"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dhcp",
+        "action": "restart"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dhcp/restart",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dhcp",
+        "reload"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dhcp",
+        "action": "reload"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dhcp/reload",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dhcp",
+        "status"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dhcp",
+        "action": "status"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dhcp/status",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dns",
+        "start"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dns",
+        "action": "start"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dns/start",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dns",
+        "stop"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dns",
+        "action": "stop"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dns/stop",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dns",
+        "restart"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dns",
+        "action": "restart"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dns/restart",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dns",
+        "reload"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dns",
+        "action": "reload"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dns/reload",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "service",
+        "dns",
+        "status"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dns",
+        "action": "status"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/service/dns/status",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "power",
+        "on",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "power",
+        "action": "on",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/power/node1/_on",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "power",
+        "off",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "power",
+        "action": "off",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/power/node1/_off",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "power",
+        "status",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "power",
+        "action": "status",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/power/node1/_status",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "power",
+        "reset",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "power",
+        "action": "reset",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/power/node1/_reset",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "power",
+        "cycle",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "power",
+        "action": "cycle",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/power/node1/_cycle",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "sel",
+        "list",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "sel",
+        "action": "list",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/sel/node1/_list",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "sel",
+        "clear",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "sel",
+        "action": "clear",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/sel/node1/_clear",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "chassis",
+        "identify",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "chassis",
+        "action": "identify",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/chassis/node1/_identify",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "chassis",
+        "noidentify",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "chassis",
+        "action": "noidentify",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/chassis/node1/_noidentify",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "nextboot",
+        "bios",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "nextboot",
+        "action": "bios",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/nextboot/node1/_bios",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "nextboot",
+        "status",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "nextboot",
+        "action": "status",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/nextboot/node1/_status",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "nextboot",
+        "clear",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "nextboot",
+        "action": "clear",
+        "node": "node1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/control/action/nextboot/node1/_clear",
+        "timeout": 180
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "redfish",
+        "upload",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "redfish",
+        "action": "upload",
+        "node": "node1"
+      }
+    },
+    {
+      "argv": [
+        "control",
+        "redfish",
+        "setting",
+        "node1"
+      ],
+      "args": {
+        "command": "control",
+        "system": "redfish",
+        "action": "setting",
+        "node": "node1"
+      }
+    },
+    {
+      "argv": [
+        "monitor",
+        "status"
+      ],
+      "args": {
+        "command": "monitor",
+        "action": "status"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/monitor/status",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "monitor",
+        "queue"
+      ],
+      "args": {
+        "command": "monitor",
+        "action": "queue"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/monitor/queue",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "user",
+        "list"
+      ],
+      "args": {
+        "command": "user",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/user",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "user",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "user",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/user/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "user",
+        "access",
+        "name1"
+      ],
+      "args": {
+        "command": "user",
+        "action": "access",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/user/name1/_access",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "user",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "user",
+        "action": "add",
+        "name": "name1"
+      }
+    },
+    {
+      "argv": [
+        "user",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "user",
+        "action": "change",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/user/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "user",
+        "rename",
+        "name1",
+        "newusername1"
+      ],
+      "args": {
+        "command": "user",
+        "action": "rename",
+        "name": "name1",
+        "newusername": "newusername1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/user/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "user": {
+              "name1": {
+                "name": "name1",
+                "newusername": "newusername1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "user",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "user",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/user/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "list"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroup",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "show",
+        "name1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "show",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "add",
+        "name1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "add",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "change",
+        "name1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "change",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroup/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "rename",
+        "name1",
+        "newusergroupname1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "rename",
+        "name": "name1",
+        "newusergroupname": "newusergroupname1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/usergroup/name1",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "usergroup": {
+              "name1": {
+                "name": "name1",
+                "newusergroupname": "newusergroupname1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "remove",
+        "name1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "remove",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroup/name1/_delete",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "access",
+        "name1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "access",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroup/name1/_access",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "member",
+        "name1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "member",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroup/name1/members",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "addmember",
+        "name1",
+        "username1",
+        "-r",
+        "admin"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "addmember",
+        "name": "name1",
+        "username": "username1",
+        "role": "admin"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/usergroup/name1/members",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "usergroup": {
+              "name1": {
+                "username": "username1",
+                "role": "admin"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "removemember",
+        "name1",
+        "username1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "removemember",
+        "name": "name1",
+        "username": "username1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/usergroup/name1/members/_remove",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "usergroup": {
+              "name1": {
+                "username": "username1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "map"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "map"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/usergroupmap",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "addmap",
+        "name1",
+        "-s",
+        "source1",
+        "-g",
+        "external_group1",
+        "-r",
+        "admin"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "addmap",
+        "name": "name1",
+        "source": "source1",
+        "external_group": "external_group1",
+        "role": "admin"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/usergroupmap",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "usergroupmap": {
+              "source": "source1",
+              "external_group": "external_group1",
+              "usergroup": "name1",
+              "role": "admin"
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "usergroup",
+        "removemap",
+        "-s",
+        "source1",
+        "-g",
+        "external_group1"
+      ],
+      "args": {
+        "command": "usergroup",
+        "action": "removemap",
+        "source": "source1",
+        "external_group": "external_group1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/usergroupmap/_remove",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "usergroupmap": {
+              "source": "source1",
+              "external_group": "external_group1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "login"
+      ],
+      "args": {
+        "command": "access",
+        "action": "login"
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "logout"
+      ],
+      "args": {
+        "command": "access",
+        "action": "logout"
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "whoami"
+      ],
+      "args": {
+        "command": "access",
+        "action": "whoami"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/whoami",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "chmod",
+        "biosconfig",
+        "name1",
+        "access1"
+      ],
+      "args": {
+        "command": "access",
+        "action": "chmod",
+        "entity": "biosconfig",
+        "name": "name1",
+        "access": "access1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_chmod",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "access": "access1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "chgrp",
+        "biosconfig",
+        "name1",
+        "usergroups1"
+      ],
+      "args": {
+        "command": "access",
+        "action": "chgrp",
+        "entity": "biosconfig",
+        "name": "name1",
+        "usergroups": "usergroups1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_chgrp",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "usergroups": "usergroups1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "chown",
+        "biosconfig",
+        "name1",
+        "owners1"
+      ],
+      "args": {
+        "command": "access",
+        "action": "chown",
+        "entity": "biosconfig",
+        "name": "name1",
+        "owners": "owners1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_chown",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "owners": "owners1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "addusergroup",
+        "biosconfig",
+        "name1",
+        "usergroup1"
+      ],
+      "args": {
+        "command": "access",
+        "action": "addusergroup",
+        "entity": "biosconfig",
+        "name": "name1",
+        "usergroup": "usergroup1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_chgrp",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "usergroups": "+usergroup1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "removeusergroup",
+        "biosconfig",
+        "name1",
+        "usergroup1"
+      ],
+      "args": {
+        "command": "access",
+        "action": "removeusergroup",
+        "entity": "biosconfig",
+        "name": "name1",
+        "usergroup": "usergroup1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_chgrp",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "usergroups": "-usergroup1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "addowner",
+        "biosconfig",
+        "name1",
+        "user1"
+      ],
+      "args": {
+        "command": "access",
+        "action": "addowner",
+        "entity": "biosconfig",
+        "name": "name1",
+        "user": "user1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_chown",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "owners": "+user1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "argv": [
+        "access",
+        "removeowner",
+        "biosconfig",
+        "name1",
+        "user1"
+      ],
+      "args": {
+        "command": "access",
+        "action": "removeowner",
+        "entity": "biosconfig",
+        "name": "name1",
+        "user": "user1"
+      },
+      "first": {
+        "method": "POST",
+        "path": "/config/biosconfig/name1/_chown",
+        "timeout": 20,
+        "body": {
+          "config": {
+            "biosconfig": {
+              "name1": {
+                "owners": "-user1"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "argv": [
+        "node",
+        "list",
+        "--raw"
+      ],
+      "args": {
+        "command": "node",
+        "action": "list",
+        "raw": true
+      },
+      "calls": [
+        {
+          "method": "GET",
+          "path": "/config/node",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "stdout": "{\n  \"n01\": {\n    \"name\": \"n01\",\n    \"group\": \"cpu\"\n  },\n  \"n02\": {\n    \"name\": \"n02\",\n    \"group\": \"gpu\"\n  }\n}\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "secrets",
+        "list",
+        "--raw"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "list",
+        "raw": true
+      },
+      "calls": [
+        {
+          "method": "GET",
+          "path": "/config/secrets",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "secrets": {
+                "cluster": [],
+                "node": {}
+              }
+            }
+          }
+        }
+      ],
+      "stdout": "{\n  \"cluster\": [],\n  \"node\": {}\n}\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "node",
+        "list",
+        "--csv",
+        "name"
+      ],
+      "args": {
+        "command": "node",
+        "action": "list",
+        "csv": "name"
+      },
+      "calls": [
+        {
+          "method": "GET",
+          "path": "/config/node",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "stdout": "n01,n02\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "node",
+        "change",
+        "n01",
+        "--group",
+        "gpu"
+      ],
+      "args": {
+        "command": "node",
+        "action": "change",
+        "name": "n01",
+        "group": "gpu",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "comment": false,
+        "options": false
+      },
+      "calls": [
+        {
+          "method": "GET",
+          "path": "/config/node",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/config/node/n01",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/config/node/n01",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/config/node/n01",
+          "timeout": 20,
+          "body": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "gpu"
+                }
+              }
+            }
+          },
+          "status": 201,
+          "response": {
+            "message": "Updated"
+          }
+        }
+      ],
+      "stdout": "Node n01 is updated. Updated\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "node",
+        "change",
+        "n01",
+        "--group",
+        "gpu"
+      ],
+      "args": {
+        "command": "node",
+        "action": "change",
+        "name": "n01",
+        "group": "gpu",
+        "kerneloptions": false,
+        "prescript": false,
+        "partscript": false,
+        "postscript": false,
+        "disklayout": false,
+        "osimage_filter": false,
+        "mounts": false,
+        "comment": false,
+        "options": false
+      },
+      "calls": [
+        {
+          "method": "GET",
+          "path": "/config/node",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/config/node/n01",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/config/node/n01",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "cpu"
+                },
+                "n02": {
+                  "name": "n02",
+                  "group": "gpu"
+                }
+              }
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/config/node/n01",
+          "timeout": 20,
+          "body": {
+            "config": {
+              "node": {
+                "n01": {
+                  "name": "n01",
+                  "group": "gpu"
+                }
+              }
+            }
+          },
+          "status": 403,
+          "response": {
+            "message": "Denied"
+          }
+        }
+      ],
+      "stdout": "",
+      "stderr": "Denied.\n",
+      "code": 1
+    },
+    {
+      "argv": [
+        "service",
+        "dns",
+        "restart"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dns",
+        "action": "restart"
+      },
+      "calls": [
+        {
+          "method": "GET",
+          "path": "/service/dns/restart",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "request_id": "job1"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/service/status/job1",
+          "timeout": 20,
+          "status": 200,
+          "response": {
+            "message": "Restarted",
+            "status": 200
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/service/status/job1",
+          "timeout": 20,
+          "status": 404,
+          "response": {}
+        }
+      ],
+      "stdout": "[========] Restarted\n[========] Service dns restart is finished.\n",
+      "stderr": "",
+      "code": 0
+    }
+  ],
+  "prefixes": [
+    {
+      "argv": [
+        "cluster"
+      ],
+      "args": {
+        "command": "cluster"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/cluster",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "cloud"
+      ],
+      "args": {
+        "command": "cloud"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'remove'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "network"
+      ],
+      "args": {
+        "command": "network"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'remove', 'reserve', 'ipinfo', 'nextip', 'dns', 'route'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "network",
+        "dns",
+        "name1"
+      ],
+      "args": {
+        "command": "network",
+        "action": "dns",
+        "name": "name1"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/dns/name1",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "network",
+        "route"
+      ],
+      "args": {
+        "command": "network",
+        "action": "route"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/route",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "osimage"
+      ],
+      "args": {
+        "command": "osimage"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'member', 'pack', 'cancel', 'kernel', 'tag', 'updatecerts'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "osimage",
+        "tag"
+      ],
+      "args": {
+        "command": "osimage",
+        "action": "tag"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/osimagetag",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "bmcsetup"
+      ],
+      "args": {
+        "command": "bmcsetup"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'member'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "redfishsetup"
+      ],
+      "args": {
+        "command": "redfishsetup"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'member', 'addaccount', 'changeaccount', 'removeaccount'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "biosconfig"
+      ],
+      "args": {
+        "command": "biosconfig"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'change', 'clone', 'rename', 'remove', 'status'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "firmwarecatalog"
+      ],
+      "args": {
+        "command": "firmwarecatalog"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'remove', 'status'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "switch"
+      ],
+      "args": {
+        "command": "switch"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'listinterface', 'showinterface', 'changeinterface', 'removeinterface', 'renameinterface'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "otherdev"
+      ],
+      "args": {
+        "command": "otherdev"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "group"
+      ],
+      "args": {
+        "command": "group"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'member', 'ospush', 'biospush', 'firmwarepush', 'listinterface', 'showinterface', 'changeinterface', 'removeinterface', 'renameinterface', 'showdisklayout', 'showmounts', 'addmount', 'removemount', 'assignprofile', 'unassignprofile'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "node"
+      ],
+      "args": {
+        "command": "node"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'osgrab', 'ospush', 'biosgrab', 'biospush', 'firmwarepush', 'listinterface', 'showinterface', 'changeinterface', 'removeinterface', 'renameinterface', 'listinventory', 'showinventory', 'refreshinventory', 'setupredfish', 'showdisklayout', 'showmounts', 'addmount', 'removemount', 'assignprofile', 'unassignprofile'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "secrets"
+      ],
+      "args": {
+        "command": "secrets"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'clone', 'remove'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "secrets",
+        "list"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "list"
+      },
+      "first": {
+        "method": "GET",
+        "path": "/config/secrets",
+        "timeout": 20
+      }
+    },
+    {
+      "argv": [
+        "secrets",
+        "show"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "show"
+      },
+      "calls": [],
+      "stdout": "",
+      "stderr": "Either select node or group\n",
+      "code": 0
+    },
+    {
+      "argv": [
+        "secrets",
+        "add"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "add"
+      },
+      "calls": [],
+      "stdout": "",
+      "stderr": "Either select node or group\n",
+      "code": 0
+    },
+    {
+      "argv": [
+        "secrets",
+        "change"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "change"
+      },
+      "calls": [],
+      "stdout": "",
+      "stderr": "Either select node or group\n",
+      "code": 0
+    },
+    {
+      "argv": [
+        "secrets",
+        "clone"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "clone"
+      },
+      "calls": [],
+      "stdout": "",
+      "stderr": "Either select node or group\n",
+      "code": 0
+    },
+    {
+      "argv": [
+        "secrets",
+        "remove"
+      ],
+      "args": {
+        "command": "secrets",
+        "action": "remove"
+      },
+      "calls": [],
+      "stdout": "",
+      "stderr": "Either select node or group\n",
+      "code": 0
+    },
+    {
+      "argv": [
+        "profile"
+      ],
+      "args": {
+        "command": "profile"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'clone', 'remove', 'member', 'status', 'addfile', 'changefile', 'removefile'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "boot"
+      ],
+      "args": {
+        "command": "boot"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['status'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "service"
+      ],
+      "args": {
+        "command": "service"
+      },
+      "calls": [],
+      "stdout": "Kindly choose service ['dhcp', 'dns'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "service",
+        "dhcp"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dhcp"
+      },
+      "calls": [],
+      "stdout": "Kindly choose action from ['start', 'stop', 'restart', 'reload', 'status'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "service",
+        "dns"
+      ],
+      "args": {
+        "command": "service",
+        "service": "dns"
+      },
+      "calls": [],
+      "stdout": "Kindly choose action from ['start', 'stop', 'restart', 'reload', 'status'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "control"
+      ],
+      "args": {
+        "command": "control"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['power', 'sel', 'chassis', 'redfish', 'nextboot'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "control",
+        "power"
+      ],
+      "args": {
+        "command": "control",
+        "system": "power"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['on', 'off', 'status', 'reset', 'cycle']\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "control",
+        "sel"
+      ],
+      "args": {
+        "command": "control",
+        "system": "sel"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'clear']\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "control",
+        "chassis"
+      ],
+      "args": {
+        "command": "control",
+        "system": "chassis"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['identify', 'noidentify']\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "control",
+        "nextboot"
+      ],
+      "args": {
+        "command": "control",
+        "system": "nextboot"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['bios', 'status', 'clear']\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "control",
+        "redfish"
+      ],
+      "args": {
+        "command": "control",
+        "system": "redfish"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['upload', 'setting']\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "monitor"
+      ],
+      "args": {
+        "command": "monitor"
+      },
+      "calls": [],
+      "stdout": "Use status or queue to see the status of monitor service.\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "user"
+      ],
+      "args": {
+        "command": "user"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'remove', 'access'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "usergroup"
+      ],
+      "args": {
+        "command": "usergroup"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['list', 'show', 'add', 'change', 'rename', 'remove', 'member', 'addmember', 'removemember', 'map', 'addmap', 'removemap', 'access'].\n",
+      "stderr": "",
+      "code": 0
+    },
+    {
+      "argv": [
+        "access"
+      ],
+      "args": {
+        "command": "access"
+      },
+      "calls": [],
+      "stdout": "Kindly choose from ['login', 'logout', 'whoami', 'chmod', 'chgrp', 'chown', 'addusergroup', 'removeusergroup', 'addowner', 'removeowner'].\n",
+      "stderr": "",
+      "code": 0
+    }
+  ],
+  "layouts": [
+    {
+      "name": "dl-342.json",
+      "raw": "{\"version\":2,\"sets\":[{\"name\":\"os\",\"role\":\"os\",\"selection\":\"manual\",\"raid\":\"none\",\"devices\":[\"/dev/disk/by-path/pci-0000:04:00.0\"],\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"devices\":[\"/dev/disk/by-path/pci-0000:04:00.0\"],\"name\":\"os\",\"raid\":\"none\",\"role\":\"os\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]}],\"version\":2}"
+    },
+    {
+      "name": "dl-351-persist.json",
+      "raw": "{\"version\":2,\"sets\":[\n {\"name\":\"os\",\"role\":\"os\",\"selection\":\"discover\",\"raid\":\"none\",\"count\":1,\"match\":{\"min_size\":\"10G\"},\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]},\n {\"name\":\"data\",\"role\":\"data\",\"selection\":\"manual\",\"raid\":\"1\",\"persistent\":true,\"devices\":[\"/dev/vdb\",\"/dev/vdc\"],\"volumes\":[{\"name\":\"data\",\"mountpoint\":\"/data\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"count\":1,\"match\":{\"min_size\":\"10G\"},\"name\":\"os\",\"raid\":\"none\",\"role\":\"os\",\"selection\":\"discover\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]},{\"devices\":[\"/dev/vdb\",\"/dev/vdc\"],\"name\":\"data\",\"persistent\":true,\"raid\":\"1\",\"role\":\"data\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"xfs\",\"mountpoint\":\"/data\",\"name\":\"data\",\"provider\":\"lvm\",\"size\":\"100%\"}]}],\"version\":2}"
+    },
+    {
+      "name": "dl-351-raid1data.json",
+      "raw": "{\"version\":2,\"sets\":[\n {\"name\":\"os\",\"role\":\"os\",\"selection\":\"discover\",\"raid\":\"none\",\"count\":1,\"match\":{\"min_size\":\"10G\"},\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]},\n {\"name\":\"data\",\"role\":\"data\",\"selection\":\"manual\",\"raid\":\"1\",\"devices\":[\"/dev/vdb\",\"/dev/vdc\"],\"volumes\":[{\"name\":\"data\",\"mountpoint\":\"/data\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"count\":1,\"match\":{\"min_size\":\"10G\"},\"name\":\"os\",\"raid\":\"none\",\"role\":\"os\",\"selection\":\"discover\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]},{\"devices\":[\"/dev/vdb\",\"/dev/vdc\"],\"name\":\"data\",\"raid\":\"1\",\"role\":\"data\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"xfs\",\"mountpoint\":\"/data\",\"name\":\"data\",\"provider\":\"lvm\",\"size\":\"100%\"}]}],\"version\":2}"
+    },
+    {
+      "name": "dl-352-multiset.json",
+      "raw": "{\"version\":2,\"sets\":[\n {\"name\":\"os\",\"role\":\"os\",\"selection\":\"discover\",\"raid\":\"none\",\"count\":1,\"match\":{\"min_size\":\"10G\"},\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]},\n {\"name\":\"data\",\"role\":\"data\",\"selection\":\"manual\",\"raid\":\"none\",\"devices\":[\"/dev/vdb\"],\"volumes\":[{\"name\":\"data\",\"mountpoint\":\"/data\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"count\":1,\"match\":{\"min_size\":\"10G\"},\"name\":\"os\",\"raid\":\"none\",\"role\":\"os\",\"selection\":\"discover\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]},{\"devices\":[\"/dev/vdb\"],\"name\":\"data\",\"raid\":\"none\",\"role\":\"data\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"xfs\",\"mountpoint\":\"/data\",\"name\":\"data\",\"provider\":\"partition\",\"size\":\"100%\"}]}],\"version\":2}"
+    },
+    {
+      "name": "dl-366-raid10.json",
+      "raw": "{\"version\":2,\"sets\":[{\"name\":\"os\",\"role\":\"os\",\"selection\":\"manual\",\"raid\":\"10\",\"devices\":[\"/dev/vdb\",\"/dev/vdc\",\"/dev/vdd\",\"/dev/vde\"],\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"devices\":[\"/dev/vdb\",\"/dev/vdc\",\"/dev/vdd\",\"/dev/vde\"],\"name\":\"os\",\"raid\":\"10\",\"role\":\"os\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]}],\"version\":2}"
+    },
+    {
+      "name": "dl-byid-os.json",
+      "raw": "{\"version\":2,\"sets\":[{\"name\":\"os\",\"role\":\"os\",\"selection\":\"manual\",\"raid\":\"none\",\"devices\":[\"/dev/disk/by-id/virtio-LPARTA001\"],\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"devices\":[\"/dev/disk/by-id/virtio-LPARTA001\"],\"name\":\"os\",\"raid\":\"none\",\"role\":\"os\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]}],\"version\":2}"
+    },
+    {
+      "name": "dl-n3-raid5.json",
+      "raw": "{\"version\":2,\"sets\":[{\"name\":\"os\",\"role\":\"os\",\"selection\":\"manual\",\"raid\":\"5\",\"devices\":[\"/dev/vda\",\"/dev/vdb\",\"/dev/vdc\",\"/dev/vdd\"],\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"devices\":[\"/dev/vda\",\"/dev/vdb\",\"/dev/vdc\",\"/dev/vdd\"],\"name\":\"os\",\"raid\":\"5\",\"role\":\"os\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]}],\"version\":2}"
+    },
+    {
+      "name": "dl-n4-raid6.json",
+      "raw": "{\"version\":2,\"sets\":[{\"name\":\"os\",\"role\":\"os\",\"selection\":\"manual\",\"raid\":\"6\",\"devices\":[\"/dev/vda\",\"/dev/vdb\",\"/dev/vdc\",\"/dev/vdd\",\"/dev/vde\"],\"volumes\":[{\"name\":\"uefi\",\"mountpoint\":\"/boot/efi\",\"fs\":\"vfat\",\"provider\":\"partition\",\"size\":\"600M\"},{\"name\":\"boot\",\"mountpoint\":\"/boot\",\"fs\":\"xfs\",\"provider\":\"partition\",\"size\":\"1G\"},{\"name\":\"root\",\"mountpoint\":\"/\",\"fs\":\"xfs\",\"provider\":\"lvm\",\"size\":\"100%\"}]}]}\n",
+      "canonical": "{\"sets\":[{\"devices\":[\"/dev/vda\",\"/dev/vdb\",\"/dev/vdc\",\"/dev/vdd\",\"/dev/vde\"],\"name\":\"os\",\"raid\":\"6\",\"role\":\"os\",\"selection\":\"manual\",\"volumes\":[{\"fs\":\"vfat\",\"mountpoint\":\"/boot/efi\",\"name\":\"uefi\",\"provider\":\"partition\",\"size\":\"600M\"},{\"fs\":\"xfs\",\"mountpoint\":\"/boot\",\"name\":\"boot\",\"provider\":\"partition\",\"size\":\"1G\"},{\"fs\":\"xfs\",\"mountpoint\":\"/\",\"name\":\"root\",\"provider\":\"lvm\",\"size\":\"100%\"}]}],\"version\":2}"
+    }
+  ]
+}

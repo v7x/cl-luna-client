@@ -1,0 +1,112 @@
+(in-package #:luna)
+
+(defun oracle-equal (expected actual)
+  ;; Ignore object key order, but preserve string case.
+  (cond ((hash-table-p expected)
+         (and (hash-table-p actual)
+              (= (hash-table-count expected) (hash-table-count actual))
+              (loop for key in (keys expected)
+                    always (oracle-equal (getv expected key) (getv actual key)))))
+        ((stringp expected) (equal expected actual))
+        ((vectorp expected)
+         (and (vectorp actual) (= (length expected) (length actual))
+              (every #'oracle-equal expected actual)))
+        (t (eql expected actual))))
+
+(defun oracle-check (expected actual)
+  (unless (oracle-equal expected actual)
+    (error "Expected ~A, got ~A" (encode-json expected) (encode-json actual))))
+
+(defun oracle-request (expected request)
+  (oracle-check (copy-object expected "status" "response")
+                (obj "method" (symbol-name (request-method request))
+                     "path" (request-path request) "body" (request-body request)
+                     "query" (when (truth (request-query request)) (request-query request))
+                     "timeout" (request-timeout request))))
+
+(defun oracle-path (fixture)
+  (let* ((argv (items (getv fixture "argv"))) (inv (parse-cli argv))
+         (expected (getv fixture "first")))
+    ;; The Python raw route already starts with '/' for tag removal, so its
+    ;; URL builder produces '//config/...'. Compare the canonical daemon path.
+    (when (equal (invocation-path inv) '("osimage" "tag" "remove"))
+      (setf expected (copy-object expected))
+      (assert (uiop:string-prefix-p "//config/" (getv expected "path")))
+      (setf (gethash "path" expected) (subseq (getv expected "path") 1)))
+    (oracle-check (getv fixture "args") (invocation-args inv))
+    ;; The upstream capture supplies a placeholder for IP addresses. Preserve
+    ;; the parser comparison above, but use a valid literal for execution.
+    (when (equal argv '("network" "ipinfo" "name1" "ipaddress1"))
+      (setf expected (copy-object expected)
+            (gethash "ipaddress" (invocation-args inv)) "192.0.2.1"
+            (gethash "path" expected) "/config/network/name1/192.0.2.1"))
+    (when expected
+      (flet ((intercept (request)
+               (oracle-request expected request)
+               (return-from oracle-path t)))
+        (or (cli-prefix inv)
+            (execute (make-client :policy :admin :transport #'intercept :sleep-function #'identity) inv))
+        (error "No request sent")))))
+
+(defun oracle-expected-output (fixture)
+  ;; Keep the Python capture intact. These exact cases use safe Luna-produced
+  ;; status and progress instead of echoing arbitrary daemon response text.
+  (let ((argv (items (getv fixture "argv")))
+        (code (getv fixture "code"))
+        (out (getv fixture "stdout"))
+        (err (getv fixture "stderr")))
+    (cond ((equal argv '("node" "change" "n01" "--group" "gpu"))
+           (case code
+             (0 (setf out (format nil "Node n01 is updated. HTTP 201~%")))
+             (1 (setf err (format nil "HTTP 403.~%")))))
+          ((and (zerop code) (equal argv '("service" "dns" "restart")))
+           (setf out (format nil "[========] Job step reported progress.~%[========] Service dns restart is finished.~%"))))
+    (values out err)))
+
+(defun oracle-replay (fixture)
+  (let ((calls (items (getv fixture "calls")))
+        (*standard-output* (make-string-output-stream))
+        (*error-output* (make-string-output-stream)))
+    (flet ((respond (request)
+             (let ((step (pop calls)))
+               (assert step)
+               (oracle-request step request)
+               (make-response :status (getv step "status") :body (getv step "response")))))
+      (let* ((client (make-client :policy :admin :transport #'respond :sleep-function #'identity
+                                  :progress #'cli-progress))
+             (status (run-cli (items (getv fixture "argv")) :client client :validate nil)))
+        (assert (null calls))
+        (oracle-check (getv fixture "code") status)
+        (multiple-value-bind (out err) (oracle-expected-output fixture)
+          (oracle-check out (get-output-stream-string *standard-output*))
+          (oracle-check err (get-output-stream-string *error-output*)))))))
+
+(defun oracle-prefix (fixture)
+  (oracle-path fixture)
+  (unless (getv fixture "first") (oracle-replay fixture)))
+
+(defun test-oracle ()
+  (let* ((path (asdf:system-relative-pathname "luna" "data/oracle.json"))
+         (fixtures (decode-json (uiop:read-file-string path)))
+         (paths (getv fixtures "paths"))
+         (failures nil))
+    (assert (= 231 (length paths)))
+    (assert (>= (count-if (lambda (fixture) (getv fixture "first")) paths) 221))
+    (assert (= 37 (length (getv fixtures "prefixes"))))
+    (assert (>= (length (getv fixtures "cases")) 6))
+    (assert (= 8 (length (getv fixtures "layouts"))))
+    (loop for layout across (getv fixtures "layouts")
+          for canonical = (getv layout "canonical") do
+            (oracle-check canonical (canonical-document "disklayout" (getv layout "raw")))
+            (oracle-check canonical (canonical-document "disklayout" (document-yaml canonical))))
+    (flet ((check (fn section)
+             (loop for fixture across (getv fixtures section) do
+               (handler-case (funcall fn fixture)
+                 (error (condition)
+                   (push (format nil "~A: ~A" (join " " (items (getv fixture "argv"))) condition)
+                         failures))))))
+      (check #'oracle-path "paths")
+      (check #'oracle-prefix "prefixes")
+      (check #'oracle-replay "cases"))
+    (when failures (error "Oracle differences:~%~{~A~%~}" (nreverse failures)))
+    t))

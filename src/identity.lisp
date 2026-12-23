@@ -1,0 +1,188 @@
+(in-package #:luna)
+
+(defun identity-request (client method route &optional payload)
+  (let* ((response (request client method route :body (when payload (obj "config" payload))))
+         (status (response-status response)))
+    (unless (if (eq method :get) (= status 200) (member status '(201 204)))
+      (error 'daemon-error :status status :message (text (response-message response))))
+    response))
+
+(defun identity-get (client route &rest keys)
+  (apply #'getv (response-body (identity-request client :get route)) keys))
+
+(defun identity-post (client route payload)
+  (let ((response (identity-request client :post route payload)))
+    (format nil "Operation completed (HTTP ~d)." (response-status response))))
+
+(defun identity-sorted-keys (object)
+  (sort (keys object) #'string<))
+
+(defun identity-role (value)
+  (or (find value '("admin" "manager" "operator" "reader" "member" "owner") :test #'equal) "-"))
+(defun identity-whoami (client)
+  (let* ((raw (identity-get client "/whoami"))
+         (answer (presentation-metadata raw '("user" "id" "source" "admin")))
+         (groups (presentation-map #'identity-role (getv raw "usergroups")))
+         (roles (loop for name in (identity-sorted-keys groups)
+                      collect (format nil "~A (~A)" name (getv groups name))))
+         (hardware (safe-identifiers (getv raw "hardware"))))
+    (setf (gethash "usergroups" answer) groups)
+    (when hardware (setf (gethash "hardware" answer) hardware))
+    (make-result :data answer :view :table :title "whoami" :fields '("field" "value")
+                 :rows `(("user" ,(getv answer "user"))
+                         ("id" ,(getv answer "id"))
+                         ("source" ,(getv answer "source"))
+                         ("admin" ,(if (truth (getv answer "admin")) "yes" "no"))
+                         ("usergroups" ,(if roles (join ", " roles) "-"))
+                         ("hardware" ,(if (truth hardware) (join ", " hardware) "-"))))))
+
+(defun identity-whole-list (verb field value)
+  ;; A scalar starting with a sign is a delta to the daemon, not a replacement.
+  (let ((names (loop for part in (split #\, value)
+                     for name = (string-trim '(#\Space #\Tab #\Newline #\Return #\Page) part)
+                     unless (zerop (length name)) collect name)))
+    (when (or (null names) (some (lambda (s) (find (char s 0) "+-")) names))
+      (fail "~A sets the whole list of ~A; to add or take off one, use luna access ~A"
+            verb field (if (equal verb "chgrp") "addusergroup or removeusergroup"
+                           "addowner or removeowner")))
+    (if (find #\, value) (coerce names 'vector) value)))
+
+(defun identity-change (client inv verb column &optional field sign)
+  (let* ((entity (arg inv "entity"))
+         (table (if (equal entity "otherdev") "otherdevices" entity))
+         (name (arg inv "name"))
+         (input (arg inv (or field column)))
+         (value (cond (sign (concatenate 'string sign input))
+                      ((equal verb "chmod") input)
+                      (t (identity-whole-list verb column input)))))
+    (identity-post client (path "config" table name (concatenate 'string "_" verb))
+                   (obj table (obj name (obj column value))))
+    (message-result
+     (if sign
+         (format nil "~A ~A: ~A ~A ~A its ~A." entity name field input
+                 (if (equal sign "+") "added to" "removed from") column)
+         (format nil "~A ~A: ~A set to ~A." entity name column input)))))
+
+(defun identity-access (client inv)
+  (let ((action (second (invocation-path inv))))
+    (cond ((equal action "login") (login inv))
+          ((equal action "logout") (logout inv))
+          ((equal action "whoami") (identity-whoami client))
+          ((equal action "chmod") (identity-change client inv action "access"))
+          ((equal action "chgrp") (identity-change client inv action "usergroups"))
+          ((equal action "chown") (identity-change client inv action "owners"))
+          ((equal action "addusergroup") (identity-change client inv "chgrp" "usergroups" "usergroup" "+"))
+          ((equal action "removeusergroup") (identity-change client inv "chgrp" "usergroups" "usergroup" "-"))
+          ((equal action "addowner") (identity-change client inv "chown" "owners" "user" "+"))
+          ((equal action "removeowner") (identity-change client inv "chown" "owners" "user" "-"))
+          (t (usage-error "Unknown access command: ~A" action)))))
+
+(defun identity-triplet (mode)
+  (if (and (stringp mode) (= 3 (length mode)) (every (lambda (c) (find c "rwx-")) mode))
+      (let ((words (loop for c across mode unless (char= c #\-)
+                         collect (case c (#\r "read") (#\w "change") (#\x "operate")))))
+        (format nil "~A (~A)" mode (if words (join ", " words) "nothing")))
+      "-"))
+
+(defun identity-mode (mode)
+  (when (and (stringp mode) (= 3 (length mode)) (every (lambda (c) (find c "rwx-")) mode))
+    (copy-seq mode)))
+(defun identity-report (client inv)
+  (let* ((table (first (invocation-path inv)))
+         (name (arg inv "name"))
+         (raw (identity-get client (path "config" table name "_access") "config" table name "access"))
+         (roles (when (equal table "usergroup") '("admin" "manager" "operator" "reader")))
+         (held (presentation-map
+                (lambda (objects)
+                  (presentation-map
+                   (lambda (mode)
+                     (if roles
+                         (let ((out (obj)))
+                           (dolist (role roles out)
+                             (let ((value (identity-mode (getv mode role))))
+                               (when value (setf (gethash role out) value)))))
+                         (identity-mode mode)))
+                   objects))
+                raw))
+         (rows (loop for kind in (identity-sorted-keys held)
+                     for objects = (getv held kind)
+                     append (loop for object in (identity-sorted-keys objects)
+                                  for mode = (getv objects object)
+                                  collect (list* kind object
+                                                 (if roles
+                                                     (loop for role in roles
+                                                           collect (identity-triplet (getv mode role)))
+                                                     (list (identity-triplet mode))))))))
+    (if rows
+        (make-result :data held :view :table :title (format nil "What ~A holds" name)
+                     :fields (list* "kind" "object" (or roles '("access"))) :rows rows)
+        (make-result :data held :view :message
+                     :message (format nil "~A ~A nothing." name (if roles "is listed on" "holds"))))))
+
+(defun identity-user-invocation (inv &optional (prompt #'prompt-password))
+  ;; Keep the secret out of the original CLI invocation.
+  (let ((args (copy-object (invocation-args inv) "password")))
+    (when (option-p inv "password")
+      (let ((password (funcall prompt "Luna password: ")))
+        (unless (equal password (funcall prompt "Again: "))
+          (fail "ERROR :: the two passwords differ"))
+        (setf (gethash "password" args) password)))
+    (make-invocation :path (invocation-path inv) :args args)))
+
+(defun identity-user (client inv)
+  (let ((action (second (invocation-path inv))))
+    (cond ((equal action "access") (identity-report client inv))
+          ((member action '("add" "change") :test #'equal)
+           (crud client (identity-user-invocation inv)))
+          (t (crud client inv)))))
+
+(defun identity-members (client name)
+  (let ((members (presentation-map #'identity-role
+                    (identity-get client (path "config" "usergroup" name "members")
+                                  "config" "usergroup" name "members"))))
+    (make-result :data members :view :table :title (format nil "Members of ~A" name)
+                 :fields '("username" "role")
+                 :rows (loop for user in (identity-sorted-keys members)
+                             collect (list user (getv members user))))))
+
+(defun identity-map (client)
+  (let ((entries (map 'vector (lambda (entry)
+                                (let ((out (presentation-metadata entry '("source" "external_group" "usergroup"))))
+                                  (setf (gethash "role" out) (identity-role (getv entry "role")))
+                                  out))
+                      (items (identity-get client "/config/usergroupmap" "config" "usergroupmap")))))
+    (make-result :data entries :view :table :title "Usergroup map"
+                 :fields '("source" "external group" "usergroup" "role")
+                 :rows (loop for entry in (items entries)
+                             collect (list (getv entry "source") (getv entry "external_group")
+                                           (getv entry "usergroup") (getv entry "role"))))))
+
+(defun identity-group-update (client inv mapping-p remove-p)
+  (let* ((name (arg inv "name"))
+         (role (unless remove-p (arg inv "role")))
+         (suffix (when remove-p "_remove"))
+         (message
+           (if mapping-p
+               (identity-post client (path "config" "usergroupmap" suffix)
+                              (obj "usergroupmap" (obj "source" (arg inv "source")
+                                                       "external_group" (arg inv "external_group")
+                                                       "usergroup" (unless remove-p name) "role" role)))
+               (identity-post client (path "config" "usergroup" name "members" suffix)
+                              (obj "usergroup" (obj name (obj "username" (arg inv "username") "role" role)))))))
+    (message-result (or message (format nil "usergroup ~A: ~A done." (or name "")
+                                       (second (invocation-path inv)))))))
+
+(defun identity-usergroup (client inv)
+  (let ((action (second (invocation-path inv))))
+    (cond ((equal action "access") (identity-report client inv))
+          ((equal action "member") (identity-members client (arg inv "name")))
+          ((equal action "map") (identity-map client))
+          ((equal action "addmember") (identity-group-update client inv nil nil))
+          ((equal action "removemember") (identity-group-update client inv nil t))
+          ((equal action "addmap") (identity-group-update client inv t nil))
+          ((equal action "removemap") (identity-group-update client inv t t))
+          (t (crud client inv)))))
+
+(register-handler "access" #'identity-access)
+(register-handler "user" #'identity-user)
+(register-handler "usergroup" #'identity-usergroup)

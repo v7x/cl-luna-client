@@ -1,0 +1,150 @@
+(in-package #:luna)
+
+(defun completion-words (line point)
+  "Read completed words, unfinished word and open quote. Never evaluate shell text."
+  (let ((out (make-string-output-stream)) words quote escaped started)
+    (loop for c across (subseq line 0 (min point (length line))) do
+      (cond (escaped (write-char c out) (setf escaped nil))
+            ((and (char= c #\\) (not (eql quote #\'))) (setf escaped t))
+            ((eql c quote) (setf quote nil))
+            (quote (write-char c out))
+            ((find c "'\"") (setf started t quote c))
+            ((member c '(#\Space #\Tab #\Newline))
+             (when started (push (get-output-stream-string out) words))
+             (setf started nil))
+            (t (write-char c out) (setf started t))))
+    (values (nreverse words) (get-output-stream-string out) quote)))
+
+(defun completion-escape (word quote)
+  (with-output-to-string (out)
+    (loop for c across word do
+      (cond ((eql quote #\') (if (char= c #\') (write-string "'\\''" out) (write-char c out)))
+            (t (when (find c (if quote "\\\"$`!" " \\\"'$`!&|;()<>*?[]{}#"))
+                 (write-char #\\ out))
+               (write-char c out))))))
+
+(defun completion-files (prefix)
+  ;; Use literal directory entries, not shell expansion or Lisp wildcard syntax.
+  (let* ((cut (1+ (or (position #\/ prefix :from-end t) -1)))
+         (base (subseq prefix 0 cut)) (part (subseq prefix cut))
+         (dir (sb-posix:opendir (if (zerop cut) "." base))))
+    (unwind-protect
+         (loop for entry = (sb-posix:readdir dir)
+               for name = (unless (sb-alien:null-alien entry) (sb-posix:dirent-name entry))
+               while name
+               when (and (uiop:string-prefix-p part name)
+                         (or (plusp (length part)) (char/= #\. (char name 0)))
+                         (not (member name '("." "..") :test #'equal)))
+                 collect (let ((file (concatenate 'string base name)))
+                           (if (ignore-errors (sb-posix:s-isdir (sb-posix:stat-mode (sb-posix:stat file))))
+                               (concatenate 'string file "/") file)))
+      (sb-posix:closedir dir))))
+
+(defun completion-values (action prefix name client policy authorized)
+  (let ((kind (getv action "kind")) (entity (getv action "entity"))
+        (fn (getv action "completer")))
+    (flet ((lookup (&rest parts)
+             (when authorized
+               (getv (api (or client (http-client :policy policy)) :get
+                          (apply #'path "config" kind parts) :timeout 2) "config" kind))))
+      (cond ((equal fn "name_completer") (sort (keys (lookup)) #'string<))
+            ((equal fn "interface_name_completer")
+             (when name
+               (loop for item in (items (getv (lookup name "interfaces") name "interfaces"))
+                     collect (getv item "interface"))))
+            ((equal fn "secret_name_completer")
+             (when (or name (equal entity "cluster"))
+               (let ((data (getv (lookup entity name) entity)))
+                 (loop for item in (items (if name (getv data name) data))
+                       collect (getv item "name")))))
+            ((getv action "values") (items (getv action "values")))
+            ((getv action "choices") (mapcar #'text (items (getv action "choices"))))
+            ((and action authorized) (completion-files prefix))))))
+
+(defun completion-candidates (words prefix client)
+  "Walk the grammar without invoking handlers, validating required args or opening input files."
+  (let ((node *grammar*) actions positionals pending name (options t) path requested)
+    (labels ((enter (next)
+               (setf node next actions (grammar-actions node)
+                     positionals (remove-if (lambda (a) (truth (getv a "options"))) actions)))
+             (option (s)
+               (find-if (lambda (a) (find s (getv a "options") :test #'equal)) actions))
+             (option-p (s) (and options (uiop:string-prefix-p "-" s)))
+             (consume-policy (word)
+               (setf requested (cli-policy-keyword word))
+               (unless requested (return-from completion-candidates nil))))
+      (enter node)
+      (dolist (word words)
+        (cond ((and (eq pending *policy-option*) (not (option-p word)))
+               (consume-policy word)
+               (setf pending nil))
+              ((eq pending *policy-option*) (return-from completion-candidates nil))
+              ((and options (equal word "--")) (setf options nil pending nil))
+              ((option-p word)
+               (let* ((eq (position #\= word))
+                      ;; Resolve root abbreviations so a policy switch cannot
+                      ;; silently select the default ceiling in completion.
+                      (action (if (eq node *grammar*)
+                                  (or (handler-case (grammar-resolve word node actions)
+                                        (usage-error () nil))
+                                      (return-from completion-candidates nil))
+                                  (option (subseq word 0 eq)))))
+                 (when (and eq (eq action *policy-option*))
+                   (consume-policy (subseq word (1+ eq))))
+                 (setf pending (and (not eq) action (not (eql 0 (getv action "nargs"))) action))))
+              (pending (setf pending nil))
+              (positionals (when (equal "name" (getv (pop positionals) "dest"))
+                             (setf name word)))
+              ((getv node "children" word)
+               (push word path)
+               (enter (getv node "children" word)))
+              (t (return-from completion-candidates nil))))
+      (let* ((eq (and (option-p prefix) (position #\= prefix)))
+             (value (if eq (subseq prefix (1+ eq)) prefix))
+             (policy (cli-effective-policy client requested))
+             (authorized (and path (handler-case (authorize-operation (reverse path) policy)
+                                     (luna-error () nil))))
+             (choices
+               (cond (eq (completion-values (option (subseq prefix 0 eq)) value name client policy authorized))
+                     ((option-p prefix)
+                      (loop for a in (grammar-actions node
+                                       (when authorized
+                                         (lambda ()
+                                           (ignore-errors
+                                             (controller-names (or client (http-client :policy policy)))))))
+                            append (items (getv a "options"))))
+                     ((or pending positionals)
+                      (completion-values (or pending (first positionals)) value name client policy authorized))
+                     (t (keys (getv node "children"))))))
+        (loop for s in choices
+              when (and (stringp s) (plusp (length s)) (every #'graphic-char-p s)
+                        (uiop:string-prefix-p value s))
+                collect (if eq (concatenate 'string (subseq prefix 0 (1+ eq)) s) s))))))
+
+(defun completion-line (line &key (point (length line)) client (skip 1) (breaks "") add-space)
+  (multiple-value-bind (words prefix quote) (completion-words line point)
+    (let* ((answers (completion-candidates (nthcdr skip words) prefix client))
+           (break (unless quote (position-if (lambda (c) (find c breaks)) prefix :from-end t))))
+      (loop for answer in answers
+            for escaped = (completion-escape (subseq answer (if break (1+ break) 0)) quote)
+            collect (if (and add-space (null (cdr answers)) (not quote)
+                             (not (find (char answer (1- (length answer))) "=/:")))
+                        (concatenate 'string escaped " ") escaped)))))
+
+(defun complete-cli ()
+  "Argcomplete's Bash protocol. A failed lookup is not a command error."
+  (ignore-errors
+    (let* ((line (uiop:getenv "COMP_LINE"))
+           (filename (uiop:getenvp "_ARGCOMPLETE_STDOUT_FILENAME"))
+           (answers (completion-line line
+                      :point (parse-integer (uiop:getenv "COMP_POINT"))
+                      :skip (parse-integer (uiop:getenv "_ARGCOMPLETE"))
+                      :breaks (or (uiop:getenv "_ARGCOMPLETE_COMP_WORDBREAKS") "")
+                      :add-space (equal "0" (uiop:getenv "_ARGCOMPLETE_SUPPRESS_SPACE"))))
+           (reply (join (string (code-char 11)) answers)))
+      (if filename
+          (with-open-file (out filename :direction :output :if-exists :supersede)
+            (write-string reply out))
+          (with-open-stream (out (sb-sys:make-fd-stream (sb-posix:dup 8) :output t :element-type 'character))
+            (write-string reply out)))))
+  0)

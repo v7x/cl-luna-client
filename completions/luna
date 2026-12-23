@@ -1,0 +1,63 @@
+# Source this file or install as bash-completion/completions/luna.
+_luna() {
+    local IFS=' ' cur=${COMP_WORDS[COMP_CWORD]-} candidate
+    local -a words=()
+    COMPREPLY=()
+    # Command words from the grammar need neither an executable nor a daemon.
+    # Options, interleaved arguments and values go through the Lisp parser.
+    if [[ $cur != -* ]]; then
+        case "${COMP_WORDS[*]:1:COMP_CWORD-1}" in
+            --policy) words=(read write admin) ;;
+            '') words=(cluster cloud network osimage bmcsetup redfishsetup biosconfig firmwarecatalog switch otherdev group node secrets profile boot service control monitor user usergroup access) ;;
+            cluster) words=(show showmounts addmount removemount change) ;;
+            cloud) words=(list show add change remove) ;;
+            network) words=(list show add change rename remove reserve ipinfo nextip dns route) ;;
+            'network dns '*)
+                if ((COMP_CWORD == 4)); then words=(list add change remove); fi ;;
+            'network route') words=(list show add change remove) ;;
+            osimage) words=(list show member add change clone rename remove pack cancel updatecerts kernel tag) ;;
+            'osimage tag') words=(show change remove) ;;
+            bmcsetup) words=(list show member add change clone rename remove) ;;
+            redfishsetup) words=(list show member add change clone rename remove addaccount changeaccount removeaccount) ;;
+            biosconfig) words=(list show change clone rename status remove) ;;
+            firmwarecatalog) words=(list show add change rename status remove) ;;
+            switch) words=(list show add change clone rename remove listinterface showinterface changeinterface removeinterface renameinterface) ;;
+            otherdev) words=(list show add change clone rename remove) ;;
+            group) words=(list show showdisklayout showmounts addmount removemount assignprofile unassignprofile member add change clone rename remove ospush biospush firmwarepush listinterface showinterface changeinterface removeinterface renameinterface) ;;
+            node) words=(list show add change clone rename remove osgrab ospush listinterface showinterface changeinterface removeinterface renameinterface biosgrab biospush firmwarepush listinventory showdisklayout showmounts addmount removemount assignprofile unassignprofile showinventory refreshinventory setupredfish) ;;
+            secrets) words=(list show add change clone remove) ;;
+            'secrets list'|'secrets show') words=(node cluster group) ;;
+            'secrets add'|'secrets change'|'secrets clone'|'secrets remove') words=(node group cluster) ;;
+            profile) words=(list show add change clone member rename remove status addfile changefile removefile) ;;
+            boot) words=(status) ;;
+            service) words=(dhcp dns) ;;
+            'service dhcp'|'service dns') words=(start stop restart reload status) ;;
+            control) words=(power sel chassis nextboot redfish) ;;
+            'control power') words=(on off status reset cycle) ;;
+            'control sel') words=(list clear) ;;
+            'control chassis') words=(identify noidentify) ;;
+            'control nextboot') words=(bios status clear) ;;
+            'control redfish') words=(upload setting) ;;
+            monitor) words=(status queue) ;;
+            user) words=(list show access add change rename remove) ;;
+            usergroup) words=(list show add change rename remove access member addmember removemember map addmap removemap) ;;
+            access) words=(login logout whoami chmod chgrp chown addusergroup removeusergroup addowner removeowner) ;;
+        esac
+    fi
+    if ((${#words[@]})); then
+        for candidate in "${words[@]}"; do
+            [[ $candidate == "$cur"* ]] && COMPREPLY+=("$candidate")
+        done
+        return 0
+    fi
+    # Never evaluate shell text or expand glob characters in server replies.
+    mapfile -t -d $'\v' COMPREPLY < <(
+        COMP_LINE="$COMP_LINE" COMP_POINT="$COMP_POINT" _ARGCOMPLETE=1 \
+        _ARGCOMPLETE_COMP_WORDBREAKS="$COMP_WORDBREAKS" _ARGCOMPLETE_SUPPRESS_SPACE=1 \
+        _ARGCOMPLETE_SHELL=bash "${1:-luna}" 8>&1 >/dev/null 2>/dev/null </dev/null
+    )
+    if [[ ${COMPREPLY[0]-} == *[=/:] ]]; then
+        compopt -o nospace 2>/dev/null || :
+    fi
+}
+complete -o default -o bashdefault -F _luna luna
