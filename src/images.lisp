@@ -70,7 +70,7 @@
              (unless (poll-job client id "config" :system "osimage")
                (fail "[ FAILED ] Image ~A ~A." name failure))))
           (t (fail "[ FAILED ] Image ~A ~A: HTTP ~D." name failure status))))
-      (make-result :view :message :data (presentation-metadata data '("request_id"))
+      (make-result :view :message :data (obj "request_id" (job-display-id (getv data "request_id")))
                    :message (if clone
                                 (format nil "[========] OSImage ~A Cloned." (arg inv "newosimage"))
                                 (format nil "[========] Image ~A ~A." name

@@ -300,7 +300,11 @@
             data)))
     (file-error () (fail "Could not read document file"))))
 
+(defvar *document-input* nil
+  "Optional (key, value) to octets resolver. Bypass CLI path and inline detection.")
+
 (defun doc-quick-input (key value)
+  (when *document-input* (return-from doc-quick-input (funcall *document-input* key value)))
   (let ((stat (ignore-errors (sb-posix:stat value))))
     (cond (stat
            (unless (sb-posix:s-isreg (sb-posix:stat-mode stat)) (fail "Expected a regular document file"))

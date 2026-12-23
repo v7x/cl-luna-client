@@ -133,7 +133,17 @@
   (make-instance 'client :transport transport :sleep-function sleep-function
                          :progress progress :policy policy))
 
+(defvar *operation-deadline* nil
+  "Optional internal real time cutoff for starting another request or poll delay.")
+
+(defun check-operation-deadline (&optional (delay 0))
+  (when (and *operation-deadline*
+             (>= (+ (get-internal-real-time) (* delay internal-time-units-per-second))
+                 *operation-deadline*))
+    (error 'transport-error :message "Operation deadline reached")))
+
 (defun pause (client seconds)
+  (check-operation-deadline seconds)
   (funcall (client-sleep-function client) seconds))
 
 (defun progress (client fmt &rest args)
@@ -153,6 +163,7 @@
 
 (defun request (client method path &key body query (timeout 20))
   "Trusted transport primitive. Preserve non-500 statuses; no operation policy is applied."
+  (check-operation-deadline)
   (let ((request (make-request :method method :path path :query query :body body
                                :headers (obj) :timeout timeout)))
     (when (fboundp 'log-request) (log-request request))

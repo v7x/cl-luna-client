@@ -4,6 +4,10 @@
 (defvar *personal-directory* nil)
 (defvar *controller-directory* #p"/trinity/local/luna/cli/config/")
 
+;;; Bind around a trusted client's entire lifetime, including login and probes.
+(defvar *strict-http* nil)
+(defvar *http-response-limit* (* 16 1024 1024))
+
 (defun personal-directory ()
   (or *personal-directory*
       (merge-pathnames ".luna/" (uiop:ensure-directory-pathname
@@ -16,6 +20,14 @@
 (defun http-readable-p (file)
   (ignore-errors (and (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:stat file)))
                       (sb-posix:access file sb-posix:r-ok))))
+
+(defun http-existing-p (file)
+  ;; A missing personal file permits native controller discovery. A denied
+  ;; or broken one must never silently select another account.
+  (handler-case (sb-posix:lstat file)
+    (sb-posix:syscall-error (e)
+      (unless (= (sb-posix:syscall-errno e) sb-posix:enoent)
+        (fail "Cannot inspect Luna credentials")))))
 
 (defun ini-trim (string)
   (string-trim '(#\Space #\Tab #\Return #\Newline) string))
@@ -123,7 +135,14 @@
   (with-output-to-string (out)
     (http-config-option out "url" url)
     (http-config-option out "request" (ecase (request-method request) (:get "GET") (:post "POST")))
-    (http-config-option out "max-time" (princ-to-string (or (request-timeout request) 20)))
+    (let ((timeout (or (request-timeout request) 20)))
+      (when *strict-http*
+        (unless (and verify (uiop:string-prefix-p "https://" url))
+          (fail "Luna requires verified HTTPS"))
+        (unless (typep timeout '(integer 1 180)) (fail "Invalid HTTP timeout"))
+        (http-config-option out "noproxy" "*")
+        (http-config-option out "proto" "=https"))
+      (http-config-option out "max-time" (princ-to-string timeout)))
     (when ca-file
       (unless (and verify (eql 0 (search "https://" url)))
         (fail "A CA file requires verified HTTPS"))
@@ -142,11 +161,15 @@
       (http-config-option out "data-raw" (encode-json (request-body request))))))
 
 (defun http-read-octets (stream)
-  (let ((result (make-array 8192 :element-type '(unsigned-byte 8) :adjustable t)))
+  ;; Bound the stream itself (including curl's trailer), even without Content-Length.
+  (let* ((limit (and *strict-http* *http-response-limit*))
+         (capacity (if limit (1+ limit) array-dimension-limit))
+         (result (make-array (min 8192 capacity) :element-type '(unsigned-byte 8) :adjustable t)))
     (loop for start = 0 then end
           for end = (read-sequence result stream :start start)
+          when (and limit (> end limit)) do (http-fail "Luna HTTP response too large")
           when (< end (length result)) return (subseq result 0 end)
-          do (adjust-array result (* 2 end)))))
+          do (adjust-array result (min capacity (* 2 end))))))
 
 (defun http-curl-run (configuration)
   ;; Curl >= 7.83 supplies header_json. Keep the write-out marker outside
@@ -166,8 +189,10 @@
                  (with-open-stream (in (uiop:process-info-input process))
                    (write-sequence input in))
                  (setf bytes (http-read-octets out)))
+            (unless bytes (ignore-errors (uiop:terminate-process process :urgent t)))
             (setf status (uiop:wait-process process)))
           (values bytes status))
+      (transport-error (condition) (error condition))
       (error () (http-fail "Cannot execute HTTP request using curl")))))
 
 (defun http-curl-response (bytes)
@@ -190,19 +215,21 @@
   (handler-case
       (let* ((url (http-url base request))
              (config (http-curl-config request url verify token ca-file))
-             (retries (if (and (not probe) (eql (search "https://" base) 0)) 6 0)))
+             ;; Even a GET can mutate Luna. Never replay a strict request.
+             (retries (if (and (not *strict-http*) (not probe) (eql (search "https://" base) 0)) 6 0)))
         (loop for attempt from 0
               do (multiple-value-bind (bytes code) (funcall *http-runner* config)
                    (cond ((zerop code)
                           (let* ((response (http-curl-response bytes))
                                  (status (response-status response)))
-                            (when (= status 500)
+                           (when (or (= status 500) (and *strict-http* (member status '(401 403))))
                               (error 'daemon-error :status status :message (response-message response)))
                             ;; Keep the final gateway response for actions that interpret 503.
                             (unless (and (< attempt retries) (member status '(502 503 504)))
                               (return response))))
                          ;; DNS/connect failures only. A timed-out GET may have changed state.
                          ((and (< attempt retries) (member code '(5 6 7))))
+                         ((and *strict-http* (eql code 28)) (http-fail "Luna HTTP request timed out"))
                          (probe (http-fail "Unable to reach Luna daemon. Check the configuration."))
                          ((typep code '(integer 1 255)) (http-fail "HTTP request failed (curl error ~d)" code))
                          (t (http-fail "HTTP request failed"))))
@@ -267,6 +294,8 @@
     (unless (and (member scheme '("https" "http") :test #'equal) (plusp (length endpoint))
                  (not (find-if (lambda (c) (or (find c "@?# ") (< (char-code c) 32))) endpoint)))
       (fail "Invalid Luna daemon address"))
+    (when (and *strict-http* (not (and verify (equal scheme "https"))))
+      (fail "Luna requires HTTPS and VERIFY_CERTIFICATE=yes"))
     (when ca-file
       (unless (and verify (equal scheme "https"))
         (fail "CA_FILE requires HTTPS and VERIFY_CERTIFICATE=yes"))
@@ -277,7 +306,7 @@
 (defun http-api-exchange (api request &optional token probe)
   (multiple-value-bind (base verify ca-file) (http-settings api)
     ;; Only the legacy, unauthenticated probe skips certificate checks.
-    (http-exchange base (and verify (or (not probe) ca-file)) request token probe ca-file)))
+    (http-exchange base (and verify (or *strict-http* (not probe) ca-file)) request token probe ca-file)))
 
 (defun http-fetch-token (api)
   (let* ((request (make-request :method :post :path "/token" :timeout 20
@@ -294,7 +323,8 @@
 
 (defun http-client (&key progress (policy +default-policy+))
   (validate-policy policy)
-  (let* ((personal (http-readable-p (personal-ini)))
+  (let* ((personal (or (null *controller-directory*)
+                       (if *strict-http* (http-existing-p (personal-ini)) (http-readable-p (personal-ini)))))
          (file (if personal (personal-ini) (controller-ini)))
          (cache (if personal (personal-token) (merge-pathnames "token.txt" *controller-directory*)))
          (ini (or (read-ini file) (fail "Cannot read Luna credentials: run luna access login")))
@@ -364,13 +394,14 @@
       (unless (and (equal value (ini-trim value)) (not (find #\Newline value)) (not (find #\Return value)))
         (fail "Login values must fit on a single INI line without outer whitespace")))
     (http-private-directory :create t)
-    (setf (gethash "API" ini) api)
-    ;; A refused login leaves the previous file byte-for-byte intact.
     (http-unlink cache)
-    (let ((token (http-fetch-token api)))
-      (http-private-write file (http-ini-string ini))
-      (http-private-write cache token))
-    (message-result "Logged in. Personal credentials and token cache saved.")))
+    (save-login ini api file cache (http-fetch-token api))))
+
+(defun save-login (ini api file cache token)
+  (setf (gethash "API" ini) api)
+  (http-private-write file (http-ini-string ini))
+  (http-private-write cache token)
+  (message-result "Logged in. Personal credentials and token cache saved."))
 
 (defun logout (inv)
   (declare (ignore inv))

@@ -16,7 +16,7 @@
 ;; The policy switch belongs to Luna, not the upstream grammar export.
 (defparameter *grammar*
   (let* ((grammar (decode-json (uiop:read-file-string
-                                (asdf:system-relative-pathname :luna/cli "data/grammar.json")
+                                (asdf:system-relative-pathname :cl-luna "data/grammar.json")
                                 :external-format :utf-8)))
          (usage (getv grammar "usage"))
          (usage-end (position #\Newline usage))
@@ -236,3 +236,75 @@ Use RUN-CLI for enforcement, or pass the requested policy to EXECUTE when dispat
                   (make-invocation :path path :args args))
                 (message-result (getv *grammar* "help")))
             requested-policy)))
+
+(defun structured-arguments (operation)
+  "Return fresh, offline grammar records in path order. Editor flags and their
+inline string alternatives may share a destination. Controllers require discovery."
+  (unless (and (operation-p operation) (eq operation (find-operation (operation-path operation))))
+    (usage-error "Unknown Luna operation"))
+  (loop for action in (operation-arguments operation)
+        unless (member (getv action "dest") '("verbose" "raw" "csv") :test #'equal)
+          collect action))
+
+(defun structured-input (json)
+  (unless (stringp json) (usage-error "Expected a JSON object string"))
+  (let ((input (handler-case (decode-json json :reject-duplicates t)
+                 (luna-error (e) (usage-error "~A" (error-message e))))))
+    (unless (hash-table-p input) (usage-error "Expected a JSON object"))
+    input))
+
+(defun structured-store (args actions dest value node)
+  ;; Select by JSON type for shared destinations such as --comment and --quick-comment.
+  (let* ((flag (member value '(t :false)))
+         (action (find-if (lambda (a)
+                            (and (equal (getv a "dest") dest)
+                                 (if flag (eql 0 (getv a "nargs")) (not (eql 0 (getv a "nargs"))))))
+                          actions)))
+    (unless action (usage-error "Invalid argument type"))
+    (labels ((invalid () (usage-error "Invalid type for ~A" (grammar-diagnostic-label action)))
+             (scalar (item)
+               (if (equal (getv action "type") "int")
+                   (unless (integerp item) (invalid))
+                   (unless (stringp item) (invalid)))
+               (grammar-value (text item) action node)))
+      (cond (flag
+             ;; False means the flag was omitted. Preserve its parser default.
+             (when (eq value t) (setf (gethash dest args) (getv action "const"))))
+            ((equal (getv action "action") "_AppendAction")
+             (unless (and (vectorp value) (not (stringp value)) (plusp (length value))) (invalid))
+             (setf (gethash dest args) (map 'vector #'scalar value)))
+            (t (setf (gethash dest args) (scalar value)))))))
+
+(defun structured-invocation (operation args-json-string &key controllers)
+  "Validate a JSON object keyed by grammar destinations. Never open input files.
+CONTROLLERS is a list or thunk as for PARSE-CLI. Authorize before supplying a
+thunk that performs discovery. Only extra fields on controller scopes need it."
+  (let* ((actions (structured-arguments operation))
+         (path (operation-path operation))
+         (input (structured-input args-json-string))
+         (node *grammar*) (args (obj)))
+    ;; Derive selectors rather than accepting them from INPUT. Apply defaults
+    ;; in the same scope order as the CLI, including intermediate positionals.
+    (dolist (word path)
+      (grammar-defaults args (grammar-actions node))
+      (setf (gethash (getv node "dest") args) word
+            node (getv node "children" word)))
+    (grammar-defaults args (grammar-actions node))
+    (dolist (action actions)
+      (let* ((dest (getv action "dest")) (value (getv input dest)))
+        (cond (value
+               (structured-store args actions dest value node)
+               (remhash dest input))
+              ((and (eq t (getv action "required")) (not (getv args dest)))
+               (usage-error "Missing required argument: ~A" dest)))))
+    (when (plusp (hash-table-count input))
+      (unless (and controllers (grammar-controller-scope-p node)
+                   (not (intersection (keys input) '("command" "action" "help" "version" "policy"
+                                                     "verbose" "raw" "csv") :test #'equal)))
+        (usage-error "Unknown or inapplicable argument"))
+      (let ((dynamic (remove-if-not (lambda (a) (getv a "controller")) (grammar-actions node controllers))))
+        (dolist (dest (keys input))
+          (unless (= 1 (count dest dynamic :key (lambda (a) (getv a "dest")) :test #'equal))
+            (usage-error "Unknown or ambiguous controller argument"))
+          (structured-store args dynamic dest (getv input dest) node))))
+    (make-invocation :path path :args args)))

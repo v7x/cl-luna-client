@@ -30,6 +30,30 @@
               (transport-error () t)))
     (assert (= 17 calls))))
 
+(defun http-test-strict ()
+  (let* ((*strict-http* t) (calls 0)
+         (*http-runner* (lambda (config)
+                          (incf calls)
+                          (assert (not (search "insecure" config)))
+                          (http-test-reply 503)))
+         (request (make-request :method :get :path "/version"))
+         (api (obj "USERNAME" "fixture" "PASSWORD" "" "PROTOCOL" "https"
+                   "ENDPOINT" "example.invalid" "VERIFY_CERTIFICATE" "yes")))
+    ;; The strict path includes even the unauthenticated probe.
+    (http-api-exchange api request nil t)
+    (http-api-exchange api (make-request :method :post :path "/control"))
+    (assert (= calls 2))
+    (dolist (option '(("PROTOCOL" "http") ("VERIFY_CERTIFICATE" "no")))
+      (let ((invalid (decode-json (encode-json api))))
+        (setf (gethash (first option) invalid) (second option))
+        (assert (handler-case (progn (http-api-exchange invalid request nil t) nil)
+                  (luna-error () t)))))
+    (dolist (timeout '(0 -1 181))
+      (assert (handler-case (progn (http-api-exchange api (make-request :method :get :path "/"
+                                                                         :timeout timeout)) nil)
+                (luna-error () t))))
+    (assert (= calls 2))))
+
 (defun http-test-diagnostics ()
   (let* ((marker "http-wire-cbc7a")
          (base (format nil "https://~a.invalid" marker))
@@ -164,6 +188,7 @@
                                                   (format nil "bad~%header")) nil)
             (luna-error () t)))
   (http-test-retries)
+  (http-test-strict)
   (http-test-diagnostics)
   (let* ((*controller-directory* (uiop:ensure-directory-pathname
                                   (sb-posix:mkdtemp "/tmp/luna-http-XXXXXX")))

@@ -70,16 +70,15 @@ luna.control {"operation":"power on","profile":"east","args":"{\"node\":\"test01
 - Move the standalone system definitions to `cl-luna.asd` (`cl-luna`, `cl-luna/cli`, `cl-luna/tests`). Update system-relative data paths, build targets, tests and load instructions. Keep Lisp package `luna`, the `luna` executable and completion. Verify independent use without Autolith. For legacy ASDF callers, provide forwarding names in a standalone-only export, never two definitions of `luna` on one source registry.
 - In the lode export place `luna.asd` alongside `cl-luna.asd`. Declare one `luna` system with `:class autolith-asdf:system`, `:defsystem-depends-on ("autolith-asdf")`, `:depends-on ("autolith-manager" "cl-luna")`, `:capabilities ("tool")` and `:activate "luna-lode:activate"`. Put component ordering inside the `lode` module per [preflight restrictions](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/preflight.lisp).
 - Keep `lode/package.lisp`, `config.lisp`, `commands.lisp` and `tools.lisp` focused on integration. Put the separate suite in `luna-lode-tests.asd`. Run it explicitly via `make check-lode` even if verification skips ASDF tests.
-- Include sources, grammar, license, documentation, build files, completions and test fixtures. Verify the standalone checkout contains the sources before offering a Git install. The local index currently contains only this plan.
+- Include sources, grammar, license, documentation, build files, completions and test fixtures. Verify the standalone checkout contains the sources before offering a Git install.
 
 Test in disposable Autolith 0.78.0 and 0.78.1 instances with isolated home, config, data and cache roots. Make `cl-luna.asd` discoverable before [verification](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/verify.lisp). Follow Slurm's local installation (`6a5f4c7`) and declare that same export in the disposable global `init.lisp`:
 
 ```lisp
 (in-package :autolith)
-(declare-lode :system "luna"
-              :source (list :file
-                            (namestring (merge-pathnames "common-lisp/local-luna/"
-                                                        (user-homedir-pathname)))))
+(let ((root (merge-pathnames "common-lisp/local-luna/" (user-homedir-pathname))))
+  (pushnew root asdf:*central-registry* :test #'equal)
+  (declare-lode :system "luna" :source (list :file (namestring root))))
 ```
 
 ## 4. Use Luna's existing connections and policy

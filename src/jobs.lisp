@@ -56,6 +56,12 @@
 (defun job-rule (client)
   (progress client "X~aX" (make-string 88 :initial-element #\-)))
 
+(defvar *job-observer* nil
+  "Optional callback for sanitized job identifiers, batch rows and failures.")
+
+(defun observe-job (event &rest values)
+  (when *job-observer* (apply *job-observer* event values)))
+
 (defun job-control-batch (client data system count scope)
   (let* ((control (getv data "control"))
          (rows (obj)))
@@ -70,6 +76,7 @@
         (progress client "| #     |     Node Name      |       Status                                              |")
         (job-rule client))
       ;; The daemon can put arbitrary text in response keys as well as values.
+      (observe-job :row (gethash name scope) (getv rows name))
       (progress client "| ~6a| ~19a| ~58a|" count (or (gethash name scope) "--") (getv rows name))
       (incf count))))
 
@@ -86,6 +93,7 @@ only affect the label of the batch they occurred in."
          (service (equal channel "service"))
          (image (member system '("osgrab" "ospush" "osimage") :test #'equal))
          (slow (or image service)) (ok t))
+    (observe-job :poll (job-display-id id))
     (loop
       (unless slow (pause client 2))
       (let* ((reply (request client :get route))
@@ -94,13 +102,14 @@ only affect the label of the batch they occurred in."
                (if slow (pause client (if service 1 2)) (job-rule client))
                (return ok))
               ((/= code 200)
-                 (warn-user "~a" (response-message reply))
+               (observe-job :failed)
+               (warn-user "~a" (response-message reply))
                (return nil))
               ((getv data "control")
                  (setf count (job-control-batch client data system count scope)))
               (t
                (let ((failed (not (member (getv data "status") '(nil :null 200)))))
-                 (when failed (setf ok nil))
+                 (when failed (observe-job :failed) (setf ok nil))
                  (dolist (line (job-lines (getv data "message")))
                    (when slow (pause client 1))
                    (let ((bad (or (and failed (not (and (equal system "ospush") (search ":success" line))))
@@ -109,7 +118,10 @@ only affect the label of the batch they occurred in."
                       (progress client "[~a] ~a" (if slow (if bad " FAILED " "========")
                                                        (if bad "FAILED" "======"))
                                 (if bad "Job step failed." "Job step reported progress."))
-                      (when (and bad service) (return))))))))
+                      (when (and bad service)
+                        (observe-job :failed)
+                        (setf ok nil)
+                        (return))))))))
       (when slow (pause client (if service 1 2))))))
 
 (defun job-file (file)
@@ -157,6 +169,8 @@ only affect the label of the batch they occurred in."
                  (status (cond ((not (<= 200 (response-status reply) 299)) (response-message reply))
                                ((member msg '(nil :null)) "NO message received")
                                (t (job-status-label msg '("ON" "OFF" "OK" "FAILED") "Status not available")))))
+             (when (or (not (<= 200 (response-status reply) 299)) (equal status "FAILED"))
+               (observe-job :failed))
             (make-result :view :vertical :data (obj "status" status)
                          :title (string-capitalize (format nil "<< Control ~a Node ~a >>" system action))
                          :fields '("Node Name" "Status") :rows (list node status))))))))
@@ -173,7 +187,7 @@ only affect the label of the batch they occurred in."
            (code (response-status reply)) (data (response-body reply))
            (status (getv data "monitor" "Service" service))
            (id (getv data "request_id")))
-      (cond ((>= code 400) (fail "~a" (response-message reply)))
+      (cond ((>= code 400) (error 'daemon-error :status code :message (response-message reply)))
             ((equal action "status")
              (let ((label (job-status-label status '("running" "stopped" "active" "inactive" "failed")
                                            "Service status unavailable.")))

@@ -3,6 +3,7 @@
   (:export #:client #:make-client #:http-client #:client-policy #:send-request #:request #:api
            #:read-authentication-settings #:list-groups
            #:operation #:operations #:find-operation #:operation-path #:operation-class #:operation-arguments
+           #:structured-invocation #:structured-arguments #:authorize-operation #:controller-names
            #:policy-denial #:policy-denial-path #:policy-denial-required-class #:policy-denial-ceiling
            #:make-request #:request-method #:request-path #:request-body
            #:request-query #:request-timeout #:request-headers

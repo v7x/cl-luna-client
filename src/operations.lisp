@@ -127,7 +127,7 @@ arguments. Controller-specific flags require discovery and are not listed."
   (multiple-value-list
    (build-operation-registry
     (decode-json (uiop:read-file-string
-                  (asdf:system-relative-pathname :luna "data/grammar.json") :external-format :utf-8)))))
+                  (asdf:system-relative-pathname :cl-luna "data/grammar.json") :external-format :utf-8)))))
 
 (defun operations (&key class)
   "Return canonical descriptors in path order. CLASS is an exact filter, not a ceiling."

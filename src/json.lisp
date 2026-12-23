@@ -6,8 +6,9 @@
 (defun json-surrogate-p (c)
   (<= #xd800 (char-code c) #xdfff))
 
-(defun decode-json (string)
-  "Parse one JSON value. Keep integers exact and use doubles for decimals."
+(defun decode-json (string &key reject-duplicates)
+  "Parse one JSON value. Keep integers exact and use doubles for decimals.
+With REJECT-DUPLICATES, reject repeated object keys after decoding escapes."
   (let ((i 0) (end (length string)))
     (labels ((bad (reason)
                (fail "Invalid JSON at character ~D: ~A" i reason))
@@ -78,6 +79,8 @@
                    (loop
                      (if objectp
                          (let ((key (quoted)))
+                           (when (and reject-duplicates (nth-value 1 (gethash key result)))
+                             (bad "duplicate object key"))
                            (space*) (expect #\:)
                            (setf (gethash key result) (value depth)))
                          (push (value depth) result))

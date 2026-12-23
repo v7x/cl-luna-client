@@ -119,7 +119,9 @@
         (make-result :data held :view :message
                      :message (format nil "~A ~A nothing." name (if roles "is listed on" "holds"))))))
 
-(defun identity-user-invocation (inv &optional (prompt #'prompt-password))
+(defvar *user-password-prompt* #'prompt-password)
+
+(defun identity-user-invocation (inv &optional (prompt *user-password-prompt*))
   ;; Keep the secret out of the original CLI invocation.
   (let ((args (copy-object (invocation-args inv) "password")))
     (when (option-p inv "password")

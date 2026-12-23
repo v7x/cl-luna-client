@@ -81,8 +81,8 @@ From the project directory in SBCL:
 
 #+begin_src lisp
 (require :asdf)
-(asdf:load-asd (truename "luna.asd"))
-(asdf:load-system :luna)
+(asdf:load-asd (truename "cl-luna.asd"))
+(asdf:load-system :cl-luna)
 (let ((client (luna:http-client :policy :read :progress #'write-line)))
   (multiple-value-bind (nodes response) (luna:list-nodes client)
     (values (luna:keys nodes) (luna:response-status response))))
@@ -94,10 +94,10 @@ Use ~(luna:operations :class :read)~ to list exactly the read descriptors, or om
 
 ~luna:request~, ~luna:api~ and ~luna:send-request~ are trusted transport primitives. They do not enforce operation policy or redact their return values. Give an agent only checked named operations, not arbitrary Lisp or transport access. A delegating service must independently validate the operation, its arguments and the grant.
 
-Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-client :transport~ for offline use. Load ~:luna/cli~ for the parser and rendering:
+Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-client :transport~ for offline use. Load ~:cl-luna/cli~ for the parser and rendering:
 
 #+begin_src lisp
-(asdf:load-system :luna/cli)
+(asdf:load-system :cl-luna/cli)
 (let* ((client (luna:make-client
                 :transport (lambda (request)
                              (assert (equal (luna:request-path request) "/config/node"))
@@ -107,6 +107,63 @@ Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-
   (luna:render-result (luna:execute client inv)))
 #+end_src
 
+Use ~cl-luna/tests~ for the standalone tests. For older ASDF callers, run ~make standalone~ and extract ~build/cl-luna.tar~ into an empty directory. In that distribution only, use ~luna~, ~luna/cli~ and ~luna/tests~ as forwarding names. Keep the archive and plugin checkout on separate ASDF registries: in this checkout ~luna~ names the Autolith lode.
+
+* Autolith 0.78
+
+** Local installation and rollback
+
+Place a clean checkout in =~/common-lisp/local-luna/= and add the following to the global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=). Register the directory explicitly so ASDF can find ~cl-luna~ during verification.
+
+#+begin_src lisp
+(in-package :autolith)
+(let ((root (merge-pathnames "common-lisp/local-luna/" (user-homedir-pathname))))
+  (pushnew root asdf:*central-registry* :test #'equal)
+  (declare-lode :system "luna" :source (list :file (namestring root))))
+#+end_src
+
+Restart Autolith, run ~lode.install~ with ~system~ set to ~"luna"~, then restart or run ~lode.activate~ for the same system. Inspect ~(lodes)~ and ~(lode.info :system "luna")~. After updating the source, use ~(lode.reload :system "luna")~.
+
+To disable across restarts, run ~lode.deactivate~ with ~system~ set to ~"luna"~. For removal, run ~lode.uninstall~ while inactive, remove the registration and declaration from ~init.lisp~, then restart. Remove the local checkout and optional settings separately.
+
+** Connections and permissions
+
+By default use profile ~native~ for the native Luna files described above. To set a lower ceiling or add connections, save a single data form as ~luna.sexp~ beside the global ~init.lisp~. For example:
+
+#+begin_src lisp
+(:mode :read :profile :east
+ :profiles ((:native :policy :read)
+            (:east :directory "/etc/luna/east/" :policy :admin
+             :inputs (("login" "/opt/luna/login.ini")
+                      ("bmcsetup.change.password.lab" "/opt/luna/lab-input")))))
+#+end_src
+
+Give each named connection a dedicated private directory with ~luna.ini~ and its ~token~ cache. Use verified HTTPS with the system trust store or ~CA_FILE~. After a denial there is no retry with another identity. For ~access login~, approve a complete INI with an ~[API]~ section under ~login~. Match the configured endpoint, CA and requested username. Login saves credentials locally. Use ~access logout~ to remove the selected profile's personal INI and token.
+
+Inspect ~(luna-status)~. Select a conversation preference with ~(luna-profile :east)~ or ~(luna-mode :read)~. Omit the argument to inspect the value, or pass ~:reset~ to use the default. Children inherit a snapshot. Use ~(luna-reload)~ after editing settings. Invalid settings leave the previous configuration in effect.
+
+Mode expresses intent (default ~:read~). Set ~:policy~ on each connection to enforce a ceiling: ~:read~, ~:write~ (default) or ~:admin~. All profiles are selectable by name. Grant only the permissions appropriate for the agent across all configured profiles. Daemon permissions also apply.
+
+** Family tools
+
+Use one tool per CLI family, with the rest of the command path in ~operation~. Discover all 233 paths across 21 families offline with ~help~. For execution, always pass the connection ~profile~, distinct from the resource tool ~luna.profile~. Encode ~args~ as a JSON object string (default ~{}~) using the destinations and types from the signature.
+
+#+begin_example
+luna.node    {"help":true}
+luna.node    {"operation":"rename","help":true}
+luna.node    {"operation":"list","profile":"east"}
+luna.node    {"operation":"rename","profile":"east","args":"{\"name\":\"test01\",\"newnodename\":\"test02\"}"}
+luna.network {"operation":"dns list","profile":"east","args":"{\"name\":\"lab\"}"}
+luna.control {"operation":"power on","profile":"east","args":"{\"node\":\"test01\"}"}
+#+end_example
+
+Keep passwords, secret contents and local filenames out of requests. For protected arguments, use ~@input~ for the exact ~input~ key in help or ~@lab~ for that key with ~.lab~ appended, as in the example above. For a user password flag, pass ~true~. Approve absolute paths to private regular files, with single-line text for passwords. Use a separate input per profile, operation and argument.
+
+Check the JSON ~status~ independently of tool delivery. Inspect ~result~ for ~ok~, correct ~invalid~ or ~input-required~ requests, and check permissions for ~denied~. For ~failed~, ~partial~ or ~unknown~, inspect ~http~, ~request_id~ and per-node ~outcomes~ when present. Check target state before retrying a mutation, including after timeout or a rendering error. The operation budget is 600 seconds, checked between requests and delays. HTTP responses are limited to 16 MiB. For a shortened preview, read the full sanitized result through the host's overflow reference.
+
+** Lode verification
+
+In the plugin checkout, run ~make check-lode~ for SDK, mock dispatch and loopback TLS tests (curl and OpenSSL 3). Run ~make check-host~ with Linux Autolith 0.78.0 and 0.78.1 releases installed and ~bwrap~ available. Set ~AUTOLITH_RELEASES~ to override the releases directory. Allow the host to create its own verification sandbox. These tests use disposable homes and exercise installation, help, reload, restart, disablement and uninstall without a controller.
 * Verification and scope
 
 ~make test~ runs the ASDF suites with fake transports and reference fixtures. ~make integration~ runs the saved executable against a loopback HTTP server with a temporary home. ~make check~ runs both. To compare with the supplied ~luna-src/luna2-cli~ checkout at ~555926c~, use Python 3.11+ with the reference dependencies in a development environment:

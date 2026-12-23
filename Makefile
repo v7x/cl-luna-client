@@ -1,22 +1,39 @@
 SBCL ?= sbcl
 PREFIX ?= /usr/local
-LOAD = $(SBCL) --no-sysinit --no-userinit --non-interactive --eval '(require :asdf)' --eval '(asdf:load-asd (truename "luna.asd"))'
+LOAD = $(SBCL) --no-sysinit --no-userinit --non-interactive --eval '(require :asdf)' --eval '(asdf:load-asd (truename "cl-luna.asd"))'
 
 .PHONY: all test integration check check-daemon check-inventory install clean
 all: build/luna
 
-build/luna: luna.asd $(wildcard src/*.lisp) data/grammar.json
+build/luna: cl-luna.asd $(wildcard src/*.lisp) data/grammar.json
 	mkdir -p build
-	$(LOAD) --eval '(asdf:load-system :luna/cli)' \
+	$(LOAD) --eval '(asdf:load-system :cl-luna/cli)' \
 	  --eval '(sb-ext:save-lisp-and-die "$@" :executable t :save-runtime-options t :toplevel (function luna:main))'
 
 test:
-	$(LOAD) --eval '(asdf:test-system :luna)'
+	$(LOAD) --eval '(asdf:test-system :cl-luna)'
 
 integration: build/luna
 	$(SBCL) --script tests/integration.lisp
 
 check: test integration
+
+# Directory containing the asdf/ and manager/ systems in a release.
+AUTOLITH_ROOT ?= $(or $(XDG_DATA_HOME),$(HOME)/.local/share)/autolith/installation/current/libexec/autolith
+LODE_SYSTEMS ?= $(firstword $(wildcard $(AUTOLITH_ROOT)/.qlot/dists/autolith-asdf/software/*/systems))
+.PHONY: check-lode check-host standalone
+check-lode:
+	$(LOAD) --eval '(asdf:initialize-source-registry `(:source-registry (:directory ,(truename "./")) $(if $(LODE_SYSTEMS),(:tree ,(truename "$(LODE_SYSTEMS)/"))) :inherit-configuration))' \
+	  --eval '(asdf:load-system "autolith-asdf")' --eval '(asdf:test-system "luna-lode-tests")'
+
+check-host:
+	bash tests/check-host.sh
+
+# Keep legacy ASDF aliases outside the plugin source registry.
+standalone:
+	mkdir -p build
+	tar -cf build/cl-luna.tar cl-luna.asd Makefile README.org LICENSE.txt src/*.lisp data/*.json completions/luna $(filter-out tests/lode-host.lisp,$(wildcard tests/*.lisp)) tools/*.py \
+	  --transform='s,^tools/standalone.asd.in$$,luna.asd,' tools/standalone.asd.in
 
 check-daemon: build/luna
 	build/daemon-venv/bin/python -B tools/local_daemon.py

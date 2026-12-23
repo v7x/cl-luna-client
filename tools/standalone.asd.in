@@ -1,0 +1,8 @@
+;; Forwarding names exclusively for the standalone distribution.
+(asdf:defsystem "luna"
+  :depends-on ("cl-luna")
+  :in-order-to ((asdf:test-op (asdf:test-op "cl-luna"))))
+(asdf:defsystem "luna/cli" :depends-on ("cl-luna/cli"))
+(asdf:defsystem "luna/tests"
+  :depends-on ("cl-luna/tests")
+  :in-order-to ((asdf:test-op (asdf:test-op "cl-luna/tests"))))

@@ -23,7 +23,7 @@ COMP_LINE='luna node show a' COMP_POINT=16 COMP_WORDS=(luna node show a) COMP_CW
 _luna fixture
 [[ ${#COMPREPLY[@]} == 2 && ${COMPREPLY[0]} == 'a b' && ${COMPREPLY[1]} == ac ]]" checks)
     (uiop:run-program '("bash") :input (make-string-input-stream (get-output-stream-string checks))
-                                 :directory (truename (asdf:system-relative-pathname :luna "")))))
+                                 :directory (truename (asdf:system-relative-pathname :cl-luna "")))))
 
 (defun test-completion ()
   (let (calls response)
@@ -46,7 +46,7 @@ _luna fixture
         (check "luna node change n --install-mode=fu" '("full"))
         (check "luna redfishsetup addaccount --role O" '("Operator"))
         (assert (equal '("node ") (completion-line "luna no ignored" :point 7 :add-space t)))
-        (let ((file (namestring (asdf:system-relative-pathname :luna "completions/luna"))))
+        (let ((file (namestring (asdf:system-relative-pathname :cl-luna "completions/luna"))))
           (check (format nil "luna control redfish upload --file '~a" file) (list file)))
         (setf response (obj "node" (obj "a b" (obj) "n1" (obj))))
         (check "luna node show a" '("a\\ b") "/config/node")

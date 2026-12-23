@@ -66,7 +66,7 @@
               (progn
                 (progress client "~A" message)
                 (poll-job client id "control" :system (if accounts-p "redfish" "inventory"))
-                (make-result :view :silent :data (presentation-metadata data '("request_id"))))
+                (make-result :view :silent :data (obj "request_id" (job-display-id id))))
               (message-result message))))))
 
 (defun node-post (client table name suffix record &optional action)
@@ -88,7 +88,7 @@
           (progress client "BIOS push queued.")
           (unless (poll-job client id "config" :system "bios")
             (fail "[ FAILED ] BIOS push for ~A ~A finished with failures - see the lines above" table name))
-          (make-result :view :silent :data (presentation-metadata data '("request_id"))))
+          (make-result :view :silent :data (obj "request_id" (job-display-id id))))
         (message-result (if push-p "BIOS push requested." "BIOS configuration collected.")))))
 
 (defun node-firmware-preview (client inv table name)
@@ -228,13 +228,16 @@
       (node-check-ports (arg inv "switch") names ports records)
       (let ((results
               (loop for name in names for port in ports
-                    unless (and clone-p (getv records name)) collect
-                      (if (member action '("osgrab" "ospush") :test #'equal)
-                          (node-image client inv "node" name (equal action "osgrab"))
-                          (let ((fields (copy-object args "switchport")))
-                            (setf (gethash key fields) name)
-                            (when port (setf (gethash "switchport" fields) port))
-                            (crud client (make-invocation :path (invocation-path inv) :args fields)))))))
+                    if (and clone-p (getv records name)) do (observe-job :row name "SKIPPED")
+                    else collect
+                      (prog1
+                          (if (member action '("osgrab" "ospush") :test #'equal)
+                              (node-image client inv "node" name (equal action "osgrab"))
+                              (let ((fields (copy-object args "switchport")))
+                                (setf (gethash key fields) name)
+                                (when port (setf (gethash "switchport" fields) port))
+                                (crud client (make-invocation :path (invocation-path inv) :args fields))))
+                        (observe-job :row name "OK")))))
         (cond ((null results) (fail "Node already present in database: ~A" (join ", " names)))
               ((null (rest results)) (first results))
               (t (make-result :view :sections :rows results)))))))

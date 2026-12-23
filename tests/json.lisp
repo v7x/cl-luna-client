@@ -23,6 +23,11 @@
                  "01" "-" "+1" "1." ".1" "1e" "1e+" "1e99999999" "NaN" "#.(error)"
                  "\"\\x01\"" "\"\\u000z\"" "\"\\ud800\"" "\"\\udc00\"" "\"\\ud800\\u1234\""))
     (assert (handler-case (progn (decode-json bad) nil) (luna-error () t))))
+  (dolist (bad '("{\"x\":false,\"x\":1}" "[{\"x\":null,\"\\u0078\":1}]"))
+    (assert (handler-case (progn (decode-json bad :reject-duplicates t) nil) (luna-error () t))))
+  (let ((value (decode-json "{\"x\":1,\"X\":{\"x\":2}}" :reject-duplicates t)))
+    (assert (= 1 (getv value "x")))
+    (assert (= 2 (getv value "X" "x"))))
   (loop for text in '("" "f" "fo" "foo" "foob" "fooba" "foobar" "λ")
         for encoded in '("" "Zg==" "Zm8=" "Zm9v" "Zm9vYg==" "Zm9vYmE=" "Zm9vYmFy" "zrs=")
         do (assert (string= encoded (encode-base64 text)))
