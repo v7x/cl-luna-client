@@ -1,87 +1,88 @@
-# Luna migration to an Autolith v0.78.0 lode
+# Luna lode migration for Autolith 0.78
 
 ## Decision
 
-Build `autolith-luna` as a standalone lode beside `luna.asd`. Depend on `luna`, never the reverse. Keep `luna/cli`, `luna/tests`, `build/luna` and completion usable without Autolith. Design and test the lode using only Luna and Autolith.
+Build `autolith-luna` beside `luna.asd`. The CLI and lode are independent callers of `luna`. Put only Autolith-specific code in `lode/`. Keep the library, executable, completion and ordinary tests usable without Autolith or another service client. The ASDF name `luna` already belongs to the library, so use `autolith-luna` as the tool namespace.
 
-Target [Autolith v0.78.0](https://github.com/lambda-symbolics/autolith/releases/tag/v0.78.0) (`aa021b5`). On v0.77.8, prepare ordinary Lisp and offline tests only. Leave the current image and initialization files alone. First demonstrate a **catalog-only lode** in a disposable 0.78.0 instance. Add authorized inventory separately. Installation and activation never constitute permission to contact a controller.
+Follow the shipped `cl-slurm-rest` design (reviewed at `e61c25e`): shared external interface, one dispatcher, generated domain tools, offline help, explicit profile routing and a separate integration suite. Slurm reverted its health-only lode (`c837ef9`) before adding the domain tools (`669f5f0`). Treat the offline catalog as a packaging milestone and inventory as the first use of the general interface.
 
-### 1. Establish the standalone baseline (now)
+The important difference is the registry. Slurm exposes 165 wrapper operations through 15 tools. Luna's [registry](../src/operations.lisp) describes 233 canonical paths across 21 families (78 read, 29 write, 126 admin), plus three aliases. Its arguments are CLI grammar records, not validated external signatures. A read classification alone is insufficient for publication, for example `secrets show node`.
 
-`make check` passed in the current tree: 22 ASDF suites and 15 executable integration cases. Repeat it from a clean Luna-only source export with a fresh home and no sibling ASDF registrations. Verify `luna` loads without `luna/cli` and `build/luna --help` works.
+Target [Autolith 0.78.0](https://github.com/lambda-symbolics/autolith/releases/tag/v0.78.0) and test the installed 0.78.1 release separately. Use disposable instances with isolated home, config, data and cache roots. Installation, activation and help require neither credentials nor controller access.
 
-Stage both ASD files at the export root, `src/`, `lode/`, `data/grammar.json`, GPL license and documentation. Include the Makefile, completions and test fixtures for development. Exclude `build/`, `luna-src/`, local settings and credentials. Start with a trusted local directory. The parent repository tracks Luna sources, so verify a standalone checkout actually contains the full export before offering a Git source.
+## 1. Prepare the standalone library interface
 
-### 2. Implement the offline adapter
+- Start from a clean Luna-only export. Run `make check` (baseline: 22 ASDF suites, 15 executable cases), load `luna` without `luna/cli` and run `build/luna --help`.
+- Add the external interface under `src/` in `luna.asd`. Share operation lookup, argument validation, profile validation, client construction and safe result formatting with Lisp callers. Reuse the CLI's underlying policy and redaction code. Keep argv parsing, prompts, terminal tables and exit codes in `luna/cli`.
+- Build the offline catalog from `luna:operations`, `luna:find-operation`, `luna:operation-path`, `luna:operation-class` and selected `luna:operation-arguments` metadata. Show canonical paths once, class and callable bindings. Default to read descriptors. Support bounded prefix filtering, limit 25 by default (1–100) and offset 0–10,000.
+- Define each approved binding once in the library: domain, public operation, canonical path, external signature, summary, checked function and result projection. Resolve the class from the registry. Generate descriptions, help and dispatch from these bindings. Exclude CLI-only flags, transport settings and Lisp objects. Fail on missing paths, class mismatches or ambiguous names.
+- Test catalog order, aliases, nested paths, filters, empty pages and invalid bounds with a disposable home and a transport that fails on any request. Compare catalog coverage with the registry in both directions. Keep these tests independent of Autolith.
 
-Add `lode/package.lisp` and `lode/adapter.lisp` in a separate `autolith-luna` package. Keep these files independent of Autolith registration macros so their behavior can be tested before the upgrade.
+## 2. Exercise the first domain bindings offline
 
-Implement `operation-catalog` using `luna:operations`, `luna:find-operation`, `luna:operation-path`, `luna:operation-class` and `luna:operation-arguments`.
+| Proposed tool | `operation` | Canonical path | Checked function | Public result |
+|---|---|---|---|---|
+| `autolith-luna.nodes` | `count` | `node list` | `luna:list-nodes` | Integer count |
+| `autolith-luna.nodes` | `list` | `node list` | `luna:list-nodes` | Node names |
+| `autolith-luna.groups` | `list` | `group list` | `luna:list-groups` | Group names |
 
-- Default to read descriptors. Return canonical paths, classifications and selected argument metadata.
-- Support bounded prefix filtering and pagination. Start with a default limit of 25, maximum 100 and nonnegative integer offsets capped at 10,000.
-- Return structured objects using `luna:obj` and vectors. Reject unknown fields and malformed arguments.
-- Distinguish catalog entries from executable capabilities. A descriptor classified `:read` does not automatically become callable.
+`count` is a local projection of `node list`, not a new registry path. Use the [inventory functions](../src/crud.lisp) with an injected `luna:make-client` transport and explicit `:policy :read` (default is `:write`). Use one invocation per call. Validate the collection before counting. Sort names case-sensitively, return 30 per page with a continuation flag and reject unsafe or oversized names. Only lists accept `page`, a positive integer defaulting to 1.
 
-Add `tests/lode-adapter.lisp` and a separate `make test-lode-adapter` target. Reuse the assertion style of `tests/operations.lisp` without adding Autolith dependencies to `luna/tests`.
+Generate one `autolith-asdf:defcommand` per published domain. Bind the domain in the declaration and use one dispatcher. Accept `operation` (required string), `help` (boolean), `profile` (string required for execution) and `args` (JSON object string, default `{}`). Autolith 0.78 supports scalar parameters. With `help=true`, return the external signature, class, defaults and choices before looking up any profile.
 
-**Verification:** Check canonical paths, deterministic ordering, empty pages, invalid bounds and unknown operations. Run with a disposable home and a transport that fails on any request.
+Proposed calls:
 
-**Go:** The catalog works offline without controller discovery, credential access or CLI loading.
-
-### 3. Test the inventory contract without credentials (before upgrade)
-
-In `lode/inventory.lisp`, implement exactly three actions against an injected read-only Luna client. Use a fake transport for tests. Only list actions accept a page number. With no configured client, deny reads before any I/O.
-
-| Operation | Luna API | Public result |
-|---|---|---|
-| `node-count` | `luna:list-nodes` | Integer count |
-| `node-list` | `luna:list-nodes` | Bounded node names |
-| `group-list` | `luna:list-groups` | Bounded group names |
-
-Supply a function transport to `luna:make-client` with `:policy :read` (the default is `:write`). Use the exported functions in `src/crud.lisp`. Return only the count or case-sensitive sorted names, 30 per page, with a continuation flag. Require a positive integer page, default 1. Bound output size and reject unsafe names. Never return a response object, full record or daemon text.
-
-**Verification:** Simulate both collections, empty and multi-page results, malformed records, denials and transport errors. Assert zero requests for invalid arguments. Test `:write` and `:admin` rejection, redaction and that no login files are accessed. A passing fixture is not authorization to enable live tools.
-
-### 4. Prove packaging with one offline tool (0.78.0 required)
-
-Add `autolith-luna.asd` alongside `luna.asd`. Declare exactly one primary system, `autolith-luna`, with:
-
-- `:class autolith-asdf:system` as a symbol.
-- `:defsystem-depends-on ("autolith-asdf")`.
-- `:depends-on ("luna")`.
-- `:capabilities ("tool")` and explicit component dependencies for the package, adapter and `lode/commands.lisp`. Add the inventory component when exposing reads. Keep registration declarative. If state is necessary, use an exported activation function taking context and returning cleanup, and test deactivation.
-
-Follow the restricted reader in [preflight.lisp](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/preflight.lisp). Omit unsupported keys including `:description`, `:license`, `:serial` and `:in-order-to`. Consult the [fixture ASD](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/tests/fixtures/lode-basic/lode-basic.asd) and [fixture source](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/tests/fixtures/lode-basic/source.lisp) for structure, but do not copy the string class or description blindly.
-
-Register only `autolith-luna.operation-catalog` first via `autolith-asdf:defcommand`. Inspect the actual tool schema, argument decoding and response format. Per [installation.lisp](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/installation.lisp), the system name is the namespace. The handler receives an argument hash, not the tool context. Normal returns are wrapped as success. Use a bounded, explicit status envelope for results and denials, and test what the model sees. Never expose generic execution, CLI strings, raw requests, policy overrides or credential management. Add a short `defskill` only if needed to explain selection and paging.
-
-**Verification:** After upgrading, run both preflight and real isolated verification. Follow [verify.lisp](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/verify.lisp) and [lode-tool-tests.lisp](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/tests/lode-tool-tests.lisp). Add `tests/lode-runtime.lisp` and `make check-lode` separately from ordinary Luna tests.
-
-**Go:** Prove fresh startup resolves the adjacent `luna.asd` and grammar from the intended export. The worker uses selected roots rather than the inherited registry. Check for an already registered system masking a bad package in the [runtime](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/runtime.lisp). Run `check-lode` explicitly even if verification skips the ASDF test step. Require an actual catalog call, clean restart and removal with zero network, prompts or credential access. Stop here on loader incompatibility.
-
-### 5. Enable standalone Luna inventory
-
-After step 4, add `autolith-luna.node-count`, `autolith-luna.node-list` and `autolith-luna.group-list`. Configure one read-only Luna target per instance. The operator chooses the endpoint, trusted CA and authentication setup outside tool arguments. Keep the catalog available without a controller.
-
-Create the client on the first authorized read, never during installation, startup or verification. Use the same read-only client interface tested in step 3. Review `src/http.lisp` before reusing native authentication: the default probe can skip certificate checks and login can write tokens. Require verified HTTPS throughout, bound response size and time, and reject redirects. Keep secrets out of model output, logs and saved images.
-
-**Go:** Exercise all three tools against disposable loopback HTTPS. Test missing configuration, invalid CA, hostname mismatch, access denial and oversized replies. Confirm the lode never retries a denial with other credentials. Run these checks from a Luna-only export.
-
-### 6. Install, accept and document rollback
-
-Use separate config, data and cache roots and a disposable home for steps 4 and 5. Only in the 0.78.0 test instance, add this [declaration](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/declaration.lisp) to `init.lisp`, replacing the example directory with the trusted export:
-
-```lisp
-(declare-lode :system "autolith-luna" :source '(:file "/absolute/path/to/local-luna/"))
+```text
+autolith-luna.nodes  {"operation":"list","help":true}
+autolith-luna.nodes  {"operation":"count","profile":"east"}
+autolith-luna.groups {"operation":"list","profile":"east","args":"{\"page\":2}"}
 ```
 
-Start normally. Inspect `(lodes)` and `(lode.info :system "autolith-luna")` after automatic verification and activation. Restart and check that each intended tool appears exactly once. A deliberate verification failure must not expose any tools.
+Reject invalid, duplicate, unknown and inapplicable argument keys before any I/O. Add strict duplicate detection while parsing `args`: the current [JSON decoder](../src/json.lisp) overwrites duplicate keys. Resolve only approved operations within the selected domain. Never forward arbitrary CLI strings, invocation paths, raw requests or policy overrides.
 
-Update `README.org` with installation, independent configuration, authorization boundaries, command examples and lifecycle instructions.
+Return bounded structured results using `luna:obj` and vectors. Include explicit operation status and sanitized diagnostics because [Autolith wraps normal returns as success](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/installation.lisp). Test the actual model-visible response. Omit response objects, full records, raw daemon text and condition data. Report rendering failure without repeating the call.
 
-**Acceptance:** Confirm catalog availability after restart, inventory denial before configuration and successful synthetic inventory against the configured test controller. Inspect logs and filesystem changes for credential exposure. Repeat `make check`. Use no production controller.
+**Check:** Use fake transports for empty, multi-page and malformed collections, denials, timeouts and rendering failures. Assert zero requests for help, invalid input, unpublished operations and policy denials. Check one expected GET for each successful inventory call. Verify `:write` and `:admin` rejection and redaction independently.
 
-**Rollback:** Deactivate and restart with the declaration present to check persistent disablement and tool removal. Uninstall while inactive, remove the declaration before the next startup, then restart and verify absence. Revoke external access separately. Remove 0.78-only initialization before returning to 0.77.8. Run `make check` again.
+## 3. Package and verify the offline lode
 
-**Release gate:** Accept the offline lode independently. Enable standalone reads after the inventory, authorization and rollback checks pass. Treat broader read coverage, writes and admin actions as separate decisions.
+Use this checkout layout, following Slurm's `slurm.asd`, `slurm-lode-tests.asd` and installation notes (`6a5f4c7`):
+
+- `luna.asd`, `src/`, `data/grammar.json`: standalone client and shared interface.
+- `autolith-luna.asd`: one system, `:class autolith-asdf:system` as a symbol, `:defsystem-depends-on ("autolith-asdf")`, `:depends-on ("luna")` and `:capabilities ("tool")`. Put component ordering inside the `lode` module. Follow the [preflight key restrictions](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/preflight.lisp), including no top-level `:serial`, `:description`, `:license` or `:in-order-to`.
+- `lode/package.lisp`, `lode/tools.lisp`: registration and argument handoff. Start with `autolith-luna.operation-catalog` only. Add host configuration, commands and domain registrations in step 4.
+- `autolith-luna-tests.asd`: separate integration system. Run it explicitly via a new `make check-lode` target, even if the verification worker skips ASDF tests.
+
+Include the GPL license, README, Makefile, completions and test fixtures. Exclude builds, upstream checkouts, settings and credentials. Verify the export contents before recommending Git installation: the local Git index currently contains only this plan. Luna uses SBCL contribs, so Slurm's Qlot pins for HTTP libraries do not apply.
+
+For the first install put the trusted export under `~/common-lisp/local-luna/` in the disposable home. Make `luna.asd` discoverable to ASDF **before** verification and point the global `init.lisp` declaration at that same tree. The [worker](https://github.com/lambda-symbolics/autolith/blob/v0.78.0/src/lodes/verify.lisp) uses selected source roots. Slurm encountered a missing transitive dependency with a Git declaration alone. Test Luna separately before claiming support for that route.
+
+```lisp
+(in-package :autolith)
+(declare-lode :system "autolith-luna"
+              :source (list :file
+                            (namestring (merge-pathnames "common-lisp/local-luna/"
+                                                        (user-homedir-pathname)))))
+```
+
+**Offline acceptance:** Run preflight and isolated verification. Start normally, inspect `(lodes)` and `(lode.info :system "autolith-luna")`, and call the catalog. Confirm the library and grammar resolve from the intended export without a preloaded copy. Check restart, removal and failed verification. Accept the catalog independently of live access.
+
+## 4. Configure named targets and enable inventory
+
+Add `lode/config.lisp` and `lode/commands.lisp`, depend on `autolith-manager` alongside `luna` and declare `:activate "autolith-luna:activate"`. During `:lode-verification` return a no-op cleanup before accessing host-only packages or settings. Resolve host functions at runtime. In the host, register commands and context under the lode's registration source. Return cleanup and unwind partial activation on errors.
+
+- Read optional data-only `luna.sexp` beside global `init.lisp` under the effective config root. Disable reader evaluation. Validate unique named profiles, a configured default, verified HTTPS endpoint, trust settings, timeouts and credential references. Keep secret values outside settings, tool calls, context, logs and saved images. Missing configuration means offline-only, with no implicit CLI login or environment fallback.
+- Provide `(luna-status)`, `(luna-profile :east)` with inspection and `:reset`, and `(luna-reload)`. Publish a fully validated replacement atomically. Keep the last valid snapshot on reload failure. Use one snapshot per call. Require reselection if a profile disappears.
+- Store profile preference per conversation. Use the same Lisp accessor and setter for commands and request context. Snapshot parent preferences once for a child, respecting explicit child overrides. Show only the profile name and read ceiling when the namespace is available. Clear overrides on teardown.
+- Require the explicit configured `profile` on every execution, even with a single target. The handler receives arguments without a conversation ID. Context communicates intent, not authority. Never route via a process-wide current target. Defer a mode selector while only reads are available. Enforce Luna's [client policy](../src/core.lisp) regardless of intent.
+- Construct the client lazily after validation. Review [native HTTP behavior](../src/http.lisp): probes can skip certificate checks, renewal writes tokens and a 401 can trigger a retry. Require certificate and hostname verification throughout, bounded response size and time, no redirects, no prompts or credential writes, and no fallback or retry on denial. Use only a standalone Luna transport that meets these conditions.
+
+## 5. Verify integration and rollback
+
+1. Compare the discovered domains, operations, help and classes against the approved bindings in both directions. Add a fixture binding to an existing domain without editing the lode. Verify that adding a catalog descriptor alone grants no execution path.
+2. Exercise two distinct mock targets, concurrent conversations, child snapshots, reset, custom config roots, missing settings, stale profiles and failed reload. Inspect actual request context. Confirm explicit routing and zero credential access for help, status and invalid calls.
+3. Run all three inventory actions against disposable loopback HTTPS. Test invalid CA, hostname mismatch, oversized replies, access denial and credential redaction. Inspect logs and filesystem changes. Use no production controller.
+4. After activation, reload, restart and reactivation, expect one catalog, two domain tools, three application commands and one context contributor, each registered once. Check failed activation and teardown for leaked registrations or state. Deactivate, verify persistent disablement after restart, uninstall while inactive, remove the declaration and restart to confirm absence. Revoke external access separately.
+5. Run `make check` and `make check-lode` from the standalone export. Document installation, profile setup, examples, policy boundaries, tested versions and rollback in `README.org`.
+
+**Expansion:** Review remaining families against the registry, including nested paths and aliases. Record which operations are externally callable, library/CLI-only or deferred. Add reviewed bindings through the same dispatcher, with argument and result tests. Decide on broader reads, writes and administration separately. Slurm's advisory mode and full-output options do not replace Luna's policy ceiling or redaction.
