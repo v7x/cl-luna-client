@@ -44,6 +44,7 @@
         (funcall visit path (append argv (coverage-extra path actions))))))
 
 (defun coverage-body (uri verb)
+  (when (equal uri "/whoami") (return-from coverage-body (obj "user" "sample")))
   (let* ((table (or (third (split #\/ uri)) "sample"))
          (record (obj "name" "sample" "interfaces" (vector (obj "interface" "sample"))))
          (entries (obj "sample" record)))

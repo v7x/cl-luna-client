@@ -102,6 +102,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404)
         if site.failure:
             return self.reply(site.failure, user=site.password, message=site.password, token=site.token)
+        if site.pause_whoami:
+            started, resume = site.pause_whoami
+            site.pause_whoami = None
+            started.set()
+            if not resume.wait(timeout=10):
+                return self.reply(500)
         self.reply(200, user=site.name, id=7, source='local', admin=False, usergroups={})
 
 
@@ -121,6 +127,7 @@ def cluster(home, name):
         site.name, site.password, site.token = name, marker(), ''
         site.calls, site.failure, site.ttl = [], None, 3600
         site.broker = None
+        site.pause_whoami = None
         thread = threading.Thread(target=site.serve_forever, daemon=True)
         thread.start()
         try:
@@ -235,26 +242,38 @@ class Broker:
                 assert data['user'] == profile
             return data
 
-    def request(self, data, denied=False, incomplete=False):
+    @contextmanager
+    def pending(self, data, denied=False, incomplete=False):
         with socket.socket(socket.AF_UNIX) as conn:
             conn.settimeout(10)
             with as_peer(DENIED if denied and self.client else self.client):
                 conn.connect(str(self.sock))
-            result = b''
             try:
                 conn.sendall(data)
                 if not incomplete:
                     conn.shutdown(socket.SHUT_WR)
-                while chunk := conn.recv(4096):
-                    result += chunk
-                    assert len(result) <= 4194304
             except (BrokenPipeError, ConnectionResetError):
                 pass
-            check_output(result)
-            if result:
-                assert result.endswith(b'\n') and result.count(b'\n') == 1
-                return json.loads(result)['status']
-            return None
+            yield conn
+
+    def request(self, data, **options):
+        with self.pending(data, **options) as conn:
+            return read_status(conn)
+
+
+def read_status(conn):
+    result = b''
+    try:
+        while chunk := conn.recv(4096):
+            result += chunk
+            assert len(result) <= 4194304
+    except ConnectionResetError:
+        pass
+    check_output(result)
+    if result:
+        assert result.endswith(b'\n') and result.count(b'\n') == 1
+        return json.loads(result)['status']
+    return None
 
 
 def frame(**changes):
@@ -277,6 +296,22 @@ def prepare_ini(broker, site):
     broker.cli('native', True)
     assert site.calls == ['/version', '/token', '/whoami']
     site.calls.clear()
+
+
+def check_lock_priority(broker, lab):
+    before = lab.calls[:]
+    started, resume = lab.pause_whoami = threading.Event(), threading.Event()
+    with broker.pending(frame()) as current:
+        assert started.wait(timeout=10), 'First request did not reach /whoami'
+        with broker.pending(frame()) as queued:
+            # Wait for terminal echo so both inputs are ready when the first request finishes.
+            os.write(broker.tty, b'lock lab\n')
+            broker.expect(b'lock lab\r\n')
+            resume.set()
+            assert read_status(current) == 'ok'
+            broker.expect(b'broker> ')
+            assert read_status(queued) == 'denied'
+    assert lab.calls == before + ['/whoami']
 
 
 def exercise(broker, lab, west, ini, lode):
@@ -355,7 +390,7 @@ def exercise(broker, lab, west, ini, lode):
         ini.failure = None
         assert ini.calls == ['/version', '/whoami']
         ini.calls.clear()
-        broker.command('lock lab')
+        check_lock_priority(broker, lab)
         broker.cli('lab', False)
         broker.cli('west', True)
     broker.cli('lab', False)

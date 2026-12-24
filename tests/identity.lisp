@@ -36,6 +36,11 @@
       (assert (handler-case (progn (edit "chmod" "access" "640") nil)
                 (daemon-error (e) (and (= 403 (error-status e)) (not (search "denied" (error-message e)))))))
       (pop sent)
+      (respond 200 (obj "message" "unexpected-body"))
+      (assert (handler-case (progn (run "access" "whoami") nil)
+                (daemon-error (e) (and (= 200 (error-status e))
+                                       (not (search "unexpected-body" (error-message e)))))))
+      (check :get "/whoami")
       (respond 200 (obj "user" "jay" "id" 7 "admin" :false "source" "pam"
                         "usergroups" (obj "z" "reader" "a" "admin") "hardware" #()
                         "access-token" "identity-test-secret-83cb"))

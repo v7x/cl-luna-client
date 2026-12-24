@@ -110,7 +110,9 @@ From a trusted terminal and clean environment as the service account, run:
 
 At the ~broker>~ prompt, enter ~list~, then ~unlock lab~. Check the displayed account and endpoint before typing the password at the hidden prompt. Repeat for ~west~ as needed. Use ~lock lab~ to drop that session or ~quit~ to close the socket and end all sessions. After an unclean exit, check that the broker has stopped before removing a stale socket. Restart to change the trusted configuration. Each startup begins locked.
 
-The broker processes one request or terminal command at a time. It uses verified HTTPS and renews expiring JWTs on demand using each profile's in-memory password. After a 401, the next authorized request requires a new token. A 403 does not trigger renewal. There is no automatic replay. Locking drops local access, not remote tokens already issued by Luna.
+The broker processes one request or terminal command at a time. If you enter ~lock lab~ during a request, the current exchange finishes or times out first. A pending terminal command takes priority over queued connections, so queued requests for ~lab~ are denied once the lock takes effect. Locking drops local access, not remote tokens already issued by Luna.
+
+The broker uses verified HTTPS and renews expiring JWTs on demand using each profile's in-memory password. After a 401, the next authorized request requires a new token. A 403 does not trigger renewal. There is no automatic replay.
 
 Keep the service terminal, account, debugging rights and service launch environment out of the caller's control. The host administrator and configured HTTPS daemons are trusted. The broker disables its own core dumps, sets the inherited hard core size limit to zero and passes curl configuration through a pipe. Disable piped crash collection for the service and curl at the host level, since it can bypass that limit. Protect swap and hibernation images. Dropping a Lisp reference does not guarantee immediate memory erasure. Existing credentials readable by the caller are outside this protection.
 

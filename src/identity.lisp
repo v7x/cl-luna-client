@@ -19,8 +19,18 @@
 
 (defun identity-role (value)
   (or (find value '("admin" "manager" "operator" "reader" "member" "owner") :test #'equal) "-"))
+
+(defun identity-whoami-body (client)
+  (let* ((response (identity-request client :get "/whoami"))
+         (body (response-body response))
+         (user (getv body "user")))
+    (unless (and (stringp user)
+                 (plusp (length (string-trim '(#\Space #\Tab #\Return #\Newline #\Page) user))))
+      (error 'daemon-error :status (response-status response) :message "Invalid /whoami response"))
+    body))
+
 (defun identity-whoami (client)
-  (let* ((raw (identity-get client "/whoami"))
+  (let* ((raw (identity-whoami-body client))
          (answer (presentation-metadata raw '("user" "id" "source" "admin")))
          (groups (presentation-map #'identity-role (getv raw "usergroups")))
          (roles (loop for name in (identity-sorted-keys groups)
