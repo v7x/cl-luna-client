@@ -85,9 +85,24 @@ Use ~luna-broker~ for read-only inventory from a CLI or Autolith process that sh
 
 ** Installation and trusted configuration
 
-Build with ~make~ on x86-64 or arm64 Linux. Install the reviewed build with ~make install~ under a trusted prefix such as ~/usr/local~ (absolute path). Use a build directory, dependencies and SBCL cache outside the caller's control. Use ~/usr/bin/curl~ 7.83 or later. The broker is a standalone SBCL executable, independent of the Lode.
+On x86-64 or arm64 Linux, install SBCL and GNU Make for the build and ~/usr/bin/curl~ 7.83 or later for HTTPS. As an administrator, run the broker-only installer from a reviewed checkout without prefixing it with ~sudo~. Keep the checkout, build directory, dependencies and SBCL cache outside the authorized client's control.
 
-For example, to authorize Alice (UID 1001), provision a dedicated non-root service account with a private primary group. Give only Alice and the service account membership in that group. Have an administrator create ~/run/luna-alice~ with mode 0750, owned by the service account and group, after each boot. The broker creates its socket with mode 0660 and checks Linux ~SO_PEERCRED~ against the configured UID on every connection. Use separate accounts and sockets for different users.
+#+begin_src sh
+./install-broker.sh
+#+end_src
+
+Approve the ~sudo~ prompt for the final copy to ~/usr/local/bin/luna-broker~. To stage the executable without ~sudo~, run ~./install-broker.sh --destdir /absolute/staging/directory~. Skip this step if you already installed the broker with ~make install~ alongside the CLI.
+
+Provision a dedicated non-root service account and private primary group for each authorized Unix user. For example, on a system with ~useradd~ and ~usermod~, an administrator can set up a broker for Alice as follows:
+
+#+begin_src sh
+sudo useradd -r -U -M -s /usr/sbin/nologin luna-alice
+sudo usermod -aG luna-alice alice
+sudo install -d -m 0755 /etc/luna-broker
+id -u alice
+#+end_src
+
+Give only Alice and the service account membership in ~luna-alice~. Have Alice log out and back in for the new group membership. Use her numeric UID (1001 in this example) for the socket peer check (~SO_PEERCRED~).
 
 Save this JSON as ~/etc/luna-broker/alice.json~. Replace the UID and connection details. Use root or service ownership for the configuration, CA files and their parent directories. Use regular files, absolute literal paths, no symlinks and no group or world writes. Protect the executable and all runtime dependencies to the same standard.
 
@@ -104,10 +119,12 @@ Use a DNS name or a four-part decimal IPv4 address without leading zeros, with a
 
 ** Unlocking and locking
 
-From a trusted terminal and clean environment as the service account, run:
+After each boot, create the socket directory as administrator. Start the broker in the foreground from a trusted terminal with a clean environment as the service account. The socket has mode 0660.
 
 #+begin_src sh
-/usr/local/bin/luna-broker /etc/luna-broker/alice.json
+sudo install -d -m 0750 -o luna-alice -g luna-alice /run/luna-alice
+sudo -u luna-alice /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+  /usr/local/bin/luna-broker /etc/luna-broker/alice.json
 #+end_src
 
 At the ~broker>~ prompt, enter ~list~, then ~unlock lab~. Check the displayed account and endpoint before typing the password at the hidden prompt. Repeat for ~west~ as needed.
@@ -186,6 +203,10 @@ Use ~cl-luna-client/tests~ for the standalone tests. For older ASDF callers, run
 Use the ~luna~ Lode with Autolith 0.78.0 and 0.78.1. The CLI and Lode share the operation registry, argument handling and policy enforcement. The 21 family tools cover all 233 operation paths.
 
 ** Installation and rollback
+
+If you prefer to keep Luna passwords and bearer tokens off disk, we recommend installing the Lode from a local source checkout and using the [[*Luna broker][Luna broker]] for read-only inventory. The broker keeps credentials in memory and supports only ~access whoami~, ~node list~ and ~node show NAME~.
+
+Use the ~:file~ declaration below. Have an administrator [[*Installation and trusted configuration][install the broker]] from a trusted checkout of the same revision. Select [[*Selecting a credential source][a broker profile]] in ~luna.sexp~ and unlock it at the broker terminal instead of using ~access login~.
 
 In your global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=), declare the Lode source. Replace any existing ~luna~ declaration.
 
