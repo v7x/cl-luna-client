@@ -1,6 +1,6 @@
 #+title: cl-luna-client
 
-A Common Lisp client for Luna 2, the provisioning and cluster management system used by [[https://github.com/clustervision/trinityX][TrinityX]], tested on SBCL. The library talks to the Luna 2 daemon over HTTP/TLS and provides the ~luna~ command-line client with grammar-compatible parsing, completion, operation policy and redacted output. It covers the 21 CLI families and 233 operation paths from the supplied Luna 2 CLI 2.2 reference. The ASDF system depends on ~sb-posix~ and ~sb-bsd-sockets~.
+A Common Lisp client for Luna 2, the provisioning and cluster management system used by [[https://github.com/clustervision/trinityX][TrinityX]], tested on SBCL. The library talks to the [[https://github.com/clustervision/luna2-daemon][Luna 2 daemon]] over HTTP/TLS and provides the ~luna~ command-line client with grammar-compatible parsing, completion, operation policy and redacted output. It covers the 21 CLI families and 233 operation paths from the supplied [[https://github.com/clustervision/luna2-cli][Luna 2 CLI 2.2]] reference. The ASDF system depends on ~sb-posix~ and ~sb-bsd-sockets~.
 
 * License
 
