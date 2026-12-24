@@ -151,12 +151,26 @@ By default use profile ~native~ for the native Luna files described above. To se
 #+begin_src lisp
 (:mode :read :profile :east
  :profiles ((:native :policy :read)
-            (:east :directory "/etc/luna/east/" :policy :admin
-             :inputs (("login" "/opt/luna/login.ini")
-                      ("bmcsetup.change.password.lab" "/opt/luna/lab-input")))))
+            (:east :directory "/home/alice/.config/luna/east/" :policy :admin
+             :inputs (("login" "/home/alice/.config/luna/east/login.ini")
+                      ("bmcsetup.change.password.lab" "/home/alice/.config/luna/east/lab-input")))))
 #+end_src
 
-Give each named connection a dedicated private directory with ~luna.ini~ and its ~token~ cache. Use verified HTTPS with the system trust store or ~CA_FILE~. After a denial there is no retry with another identity. For ~access login~, approve a complete INI with an ~[API]~ section under ~login~. Match the configured endpoint, CA and requested username. Login saves credentials locally. Use ~access logout~ to remove the selected profile's personal INI and token.
+Give each named connection a dedicated private directory with ~luna.ini~ and its ~token~ cache. Use verified HTTPS with the system trust store or ~CA_FILE~. After a denial there is no retry with another identity.
+
+No local checkout or CLI is needed when the Lode is installed from Git. For ~access login~, approve a complete INI with an ~[API]~ section under ~login~. Match the configured endpoint, CA and requested username. For the ~:east~ profile above, ~/home/alice/.config/luna/east/login.ini~ (mode 0600) can contain:
+
+#+begin_example
+[API]
+ENDPOINT = luna.example.org:7050
+PROTOCOL = https
+VERIFY_CERTIFICATE = yes
+CA_FILE = /home/alice/.config/luna/east/cluster-ca.crt
+USERNAME = alice
+PASSWORD = secret
+#+end_example
+
+Omit ~CA_FILE~ when using the system trust store. Reload settings with ~(luna-reload)~, then run ~luna.access {"operation":"login","profile":"east"}~. Both ~access login~ and ~access logout~ are admin-class, and the ~:east~ profile above uses ~:policy :admin~ so it can perform them. Login saves credentials and the token cache in the profile directory. Lower ~:policy~ to ~:read~ or ~:write~ and reload when administrative operations are not needed; raise it again before logout or another login.
 
 Inspect ~(luna-status)~. Select a conversation preference with ~(luna-profile :east)~ or ~(luna-mode :read)~. Omit the argument to inspect the value, or pass ~:reset~ to use the default. Children inherit a snapshot. Use ~(luna-reload)~ after editing settings. Invalid settings leave the previous configuration in effect.
 
