@@ -117,23 +117,18 @@ Use the ~luna~ Lode with Autolith 0.78.0 and 0.78.1. The CLI and Lode share the 
 
 ** Installation and rollback
 
-Autolith 0.78.0 requires ~cl-luna-client.asd~ to be discoverable before Lode verification. Clone the [[https://github.com/v7x/cl-luna-client][GitHub repository]] into Quicklisp's local projects directory so Autolith can find ~cl-luna-client~ during verification:
+In your global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=), declare the Lode source. Replace any existing ~luna~ declaration.
 
-#+begin_src sh
-git clone https://github.com/v7x/cl-luna-client.git "$HOME/quicklisp/local-projects/cl-luna-client"
-#+end_src
-
-Autolith also searches =~/common-lisp/=. It supplies the pinned libraries from its own installation and skips hidden directories such as ~.qlot/~. You only need the checkout for the Lode.
-
-In your global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=), declare the checkout as the Lode source. Replace any existing ~luna~ declaration. For the GitHub clone above:
+To install directly from the [[https://github.com/v7x/cl-luna-client][GitHub repository]]:
 
 #+begin_src lisp
 (in-package :autolith)
 (declare-lode :system "luna"
-              :source (list :file
-                            (namestring (merge-pathnames "quicklisp/local-projects/cl-luna-client/"
-                                                         (user-homedir-pathname)))))
+              :source '(:git "https://github.com/v7x/cl-luna-client.git"
+                       :ref (:branch "master")))
 #+end_src
+
+Autolith supplies the pinned libraries from its own installation. You only need the Git source or local checkout for the Lode.
 
 For a local checkout in =~/common-lisp/cl-luna-client/=, use:
 
