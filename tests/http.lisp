@@ -214,7 +214,7 @@
           (sb-posix:rmdir dir)))))
   t)
 
-(defun http-test-agent-auth ()
+(defun http-test-broker-auth ()
   ;; No filesystem configuration is available to these clients.
   (let* ((*controller-directory* :forbidden) (*personal-directory* :forbidden)
          (a "https://a.invalid:7050") (b "https://b.invalid")

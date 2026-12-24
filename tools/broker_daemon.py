@@ -1,4 +1,4 @@
-"""Exercise the saved agent and CLI with private PTYs and disposable HTTPS servers."""
+"""Exercise the saved broker and CLI with private PTYs and disposable HTTPS servers."""
 import argparse
 import base64
 from contextlib import contextmanager, ExitStack
@@ -34,9 +34,9 @@ def check_output(data):
     return data
 
 
-def check_processes(agent):
-    # Sample only our agent and its direct curl children, while HTTP is pending.
-    process = Path(f'/proc/{agent.process.pid}')
+def check_processes(broker):
+    # Sample only our broker and its direct curl children, while HTTP is pending.
+    process = Path(f'/proc/{broker.process.pid}')
     paths = [process]
     for task in process.glob('task/*/children'):
         try:
@@ -44,13 +44,13 @@ def check_processes(agent):
         except (PermissionError, FileNotFoundError):
             pass
     for path in paths:
-        name = 'agent' if path == process else 'curl'
+        name = 'broker' if path == process else 'curl'
         for field in ('cmdline', 'environ'):
             try:
                 data = (path / field).read_bytes()
                 if any(value in data for value in MARKERS):
-                    agent.checked.add('LEAK')
-                agent.checked.add(f'{name}/{field}')
+                    broker.checked.add('LEAK')
+                broker.checked.add(f'{name}/{field}')
             except (PermissionError, FileNotFoundError):
                 pass  # PR_SET_DUMPABLE and procfs restrictions may hide these.
 
@@ -68,8 +68,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, status, **body):
-        if self.server.agent:
-            check_processes(self.server.agent)
+        if self.server.broker:
+            check_processes(self.server.broker)
         data = json.dumps(body).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
@@ -120,7 +120,7 @@ def cluster(home, name):
         site.config = dict(endpoint=f'https://{HOST}:{site.server_port}', username=name, ca=str(cert))
         site.name, site.password, site.token = name, marker(), ''
         site.calls, site.failure, site.ttl = [], None, 3600
-        site.agent = None
+        site.broker = None
         thread = threading.Thread(target=site.serve_forever, daemon=True)
         thread.start()
         try:
@@ -148,20 +148,20 @@ def run_as(uid):
     return {} if uid is None else dict(user=uid, group=SERVICE, extra_groups=[])
 
 
-class Agent:
+class Broker:
     def __init__(self, home, single):
         self.home = home
         self.checked = set()
-        self.sock = home / 'agent.sock'
+        self.sock = home / 'broker.sock'
         self.client = None if single else CLIENT
         self.env = dict(HOME=str(home), TMPDIR=str(home), PATH='/usr/bin:/bin', LANG='C.UTF-8')
-        self.exe = home / ('luna-agent-test' if single else 'luna-agent')
+        self.exe = home / ('luna-broker-test' if single else 'luna-broker')
         for binary in (self.exe, home / 'luna'):
             shutil.copy(BUILD / binary.name, binary)
             binary.chmod(0o755)
         self.settings = home / 'luna.sexp'
         self.settings.write_text('(:profile :lab :profiles ((:native :credential-source :ini)' + ''.join(
-            f'(:{profile} :credential-source :agent :socket "{self.sock}")'
+            f'(:{profile} :credential-source :broker :socket "{self.sock}")'
             for profile in ('lab', 'west', 'badca', 'badhost')) + '))')
         self.settings.chmod(0o644)
 
@@ -185,7 +185,7 @@ class Agent:
                 assert time.monotonic() < deadline, 'Password prompt left echo enabled'
                 time.sleep(0.01)
             os.write(self.tty, password.encode() + b'\n')
-        result = self.expect(b'agent> ')
+        result = self.expect(b'broker> ')
         assert termios.tcgetattr(self.tty)[3] & termios.ECHO
         return result
 
@@ -205,7 +205,7 @@ class Agent:
                 stdin=slave, stdout=slave, stderr=slave,
                 **run_as(SERVICE if self.client else None)))
             try:
-                self.expect(b'agent> ')
+                self.expect(b'broker> ')
                 assert self.sock.is_socket() and self.sock.stat().st_mode & 0o777 == 0o660
                 yield
                 os.write(self.tty, b'\x04' if eof else b'quit\n')
@@ -262,81 +262,81 @@ def frame(**changes):
     return json.dumps(request | changes).encode() + b'\n'
 
 
-def prepare_ini(agent, site):
+def prepare_ini(broker, site):
     # Only this unrelated, disposable INI login should ever get a token cache.
-    directory = agent.home / '.luna'
+    directory = broker.home / '.luna'
     directory.mkdir(mode=0o700)
     ini = directory / 'luna.ini'
     ini.write_text(f'[API]\nPROTOCOL=https\nENDPOINT={HOST}:{site.server_port}\n'
                    f'VERIFY_CERTIFICATE=yes\nCA_FILE={site.config["ca"]}\n'
                    f'USERNAME={site.name}\nPASSWORD={site.password}\n')
     ini.chmod(0o600)
-    if agent.client:
+    if broker.client:
         os.chown(directory, CLIENT, SERVICE)
         os.chown(ini, CLIENT, SERVICE)
-    agent.cli('native', True)
+    broker.cli('native', True)
     assert site.calls == ['/version', '/token', '/whoami']
     site.calls.clear()
 
 
-def exercise(agent, lab, west, ini, lode):
-    prepare_ini(agent, ini)
-    lab.agent = west.agent = agent
+def exercise(broker, lab, west, ini, lode):
+    prepare_ini(broker, ini)
+    lab.broker = west.broker = broker
     profiles = dict(lab=lab.config, west=west.config, badca=lab.config | dict(ca=west.config['ca']))
     # The certificate has an IP SAN only, so hostname verification must reject localhost.
     profiles['badhost'] = lab.config | dict(endpoint=f'https://localhost:{lab.server_port}')
-    uid = agent.client or os.getuid()
-    with agent.running(profiles, uid):
-        agent.cli('lab', False)
+    uid = broker.client or os.getuid()
+    with broker.running(profiles, uid):
+        broker.cli('lab', False)
         for profile in ('badca', 'badhost'):
-            agent.command(f'unlock {profile}', lab.password)
-            agent.cli(profile, False)
+            broker.command(f'unlock {profile}', lab.password)
+            broker.cli(profile, False)
         assert not lab.calls and not west.calls
         lab.ttl = 3
-        agent.command('unlock lab', lab.password)
+        broker.command('unlock lab', lab.password)
         assert lab.calls == ['/token']
         lab.ttl = 3600
-        agent.cli('lab', True)
-        agent.command('unlock west', marker())
-        agent.cli('west', False)
-        agent.command('unlock west', west.password)
-        agent.cli('west', True)
-        listing = agent.command('list')
+        broker.cli('lab', True)
+        broker.command('unlock west', marker())
+        broker.cli('west', False)
+        broker.command('unlock west', west.password)
+        broker.cli('west', True)
+        listing = broker.command('list')
         assert b'lab' in listing and b'west' in listing
         before = lab.calls[:], west.calls[:]
         for data in (b'not json\n', b'x' * 65537, frame()[:-1], frame() * 2,
                      frame(profile='missing'), frame(operation='access logout'),
                      frame(operation='access login'), frame(operation='cloud remove', args={'name': 'x'}),
-                     frame(args={'file': str(agent.exe)}), frame(endpoint=west.config['endpoint']),
+                     frame(args={'file': str(broker.exe)}), frame(endpoint=west.config['endpoint']),
                      frame(operation='node show', args={'name': '../token'}),
                      frame(policy='admin'), frame(operation='../token')):
-            assert agent.request(data) in (None, 'invalid', 'denied')
+            assert broker.request(data) in (None, 'invalid', 'denied')
         # A valid JSON request without EOF must time out before dispatch.
-        assert agent.request(frame(), incomplete=True) in (None, 'invalid')
-        if agent.client:
+        assert broker.request(frame(), incomplete=True) in (None, 'invalid')
+        if broker.client:
             with as_peer(CLIENT):
-                for path in (agent.home, agent.exe, agent.home / 'config.json'):
+                for path in (broker.home, broker.exe, broker.home / 'config.json'):
                     assert not os.access(path, os.W_OK, effective_ids=True)
-                assert not os.access(f'/proc/{agent.process.pid}/mem', os.R_OK, effective_ids=True)
-            assert agent.request(frame(), denied=True) in (None, 'denied')
+                assert not os.access(f'/proc/{broker.process.pid}/mem', os.R_OK, effective_ids=True)
+            assert broker.request(frame(), denied=True) in (None, 'denied')
         assert before == (lab.calls, west.calls)
         time.sleep(max(0, lab.expiry + 0.1 - time.time()))
-        assert agent.request(frame()) == 'ok'
+        assert broker.request(frame()) == 'ok'
         assert lab.calls == ['/token', '/whoami', '/token', '/whoami']
         for code in (401, 403):
             lab.failure = code
-            agent.cli('lab', False)
+            broker.cli('lab', False)
             lab.failure = None
-            agent.cli('west', True)
-            agent.cli('lab', True)
+            broker.cli('west', True)
+            broker.cli('lab', True)
         assert lab.calls[4:] == ['/whoami', '/token', '/whoami', '/whoami', '/whoami']
         assert west.calls == ['/token', '/token', '/whoami', '/whoami', '/whoami']
-        assert agent.cli('lab', True, 'node list')['n1']['name'] == 'n1'
-        assert agent.cli('lab', True, 'node show n1')['name'] == 'n1'
+        assert broker.cli('lab', True, 'node list')['n1']['name'] == 'n1'
+        assert broker.cli('lab', True, 'node show n1')['name'] == 'n1'
         if lode:
             with tempfile.TemporaryDirectory() as home:
-                result = subprocess.run(lode, env=dict(agent.env, HOME=home, TMPDIR=home,
-                                                       LUNA_TEST_SETTINGS=str(agent.settings)),
+                result = subprocess.run(lode, env=dict(broker.env, HOME=home, TMPDIR=home,
+                                                       LUNA_TEST_SETTINGS=str(broker.settings)),
                                         capture_output=True, stdin=subprocess.DEVNULL, timeout=90)
                 check_output(result.stdout + result.stderr)
                 result.check_returncode()
@@ -345,38 +345,38 @@ def exercise(agent, lab, west, ini, lode):
             print('Lode tool calls passed against both unlocked profiles and one locked profile')
         # Refuse HTTP success responses that echo secrets into ordinary fields.
         lab.failure = 200
-        agent.cli('lab', False)
+        broker.cli('lab', False)
         lab.failure = None
         assert not ini.calls
         ini.failure = 403
         before = lab.calls[:], west.calls[:]
-        agent.cli('native', False)
+        broker.cli('native', False)
         assert before == (lab.calls, west.calls)
         ini.failure = None
         assert ini.calls == ['/version', '/whoami']
         ini.calls.clear()
-        agent.command('lock lab')
-        agent.cli('lab', False)
-        agent.cli('west', True)
-    agent.cli('lab', False)
+        broker.command('lock lab')
+        broker.cli('lab', False)
+        broker.cli('west', True)
+    broker.cli('lab', False)
     assert not ini.calls
-    agent.cli('native', True)
+    broker.cli('native', True)
     assert ini.calls == ['/version', '/whoami']
-    with agent.running(profiles, uid, eof=True):
-        agent.cli('west', False)
-    if not agent.client:
-        with agent.running(profiles, uid + 1):
-            agent.command('unlock lab', lab.password)
+    with broker.running(profiles, uid, eof=True):
+        broker.cli('west', False)
+    if not broker.client:
+        with broker.running(profiles, uid + 1):
+            broker.command('unlock lab', lab.password)
             before = lab.calls[:]
-            assert agent.request(frame()) in (None, 'denied')
+            assert broker.request(frame()) in (None, 'denied')
             assert before == lab.calls
-    assert 'LEAK' not in agent.checked, 'Credential marker in process arguments or environment'
-    print('Inspected fixture /proc entries:', ', '.join(sorted(agent.checked)) or 'none accessible')
+    assert 'LEAK' not in broker.checked, 'Credential marker in process arguments or environment'
+    print('Inspected fixture /proc entries:', ', '.join(sorted(broker.checked)) or 'none accessible')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--single-uid', action='store_true', help='Use the test-only agent build')
+    parser.add_argument('--single-uid', action='store_true', help='Use the test-only broker build')
     parser.add_argument('--lode', nargs=argparse.REMAINDER, help='Run SDK checks against the fixture')
     args = parser.parse_args()
     single = args.single_uid
@@ -391,8 +391,8 @@ def main():
         home.chmod(0o750)
         with ExitStack() as stack:
             sites = [stack.enter_context(cluster(home, name)) for name in ('lab', 'west', 'iniuser')]
-            exercise(Agent(home, single), *sites, args.lode)
-    print('Agent HTTPS and CLI integration passed:', 'single UID' if single else 'separate UIDs')
+            exercise(Broker(home, single), *sites, args.lode)
+    print('Broker HTTPS and CLI integration passed:', 'single UID' if single else 'separate UIDs')
 
 
 if __name__ == '__main__':

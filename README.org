@@ -69,7 +69,7 @@ For curl's default trust settings, omit ~CA_FILE~ and enable verification. Witho
 
 ** Named authentication for Lisp applications
 
-For the separate [[file:../cl-credentials/luna/README.md][inventory adapter]], put ~AUTHENTICATION~ (~standalone~, ~interactive~ or ~delegated~), ~CREDENTIAL~, ~PROTOCOL=https~ and ~VERIFY_CERTIFICATE=yes~ in a dedicated ~[API]~ section in an explicit INI file. Use only those four options. Read the mode and reference with ~luna:read-authentication-settings~. Native login, logout and ~http-client~ reject a named personal INI. The agent below does not use this adapter.
+For the separate [[file:../cl-credentials/luna/README.md][inventory adapter]], put ~AUTHENTICATION~ (~standalone~, ~interactive~ or ~delegated~), ~CREDENTIAL~, ~PROTOCOL=https~ and ~VERIFY_CERTIFICATE=yes~ in a dedicated ~[API]~ section in an explicit INI file. Use only those four options. Read the mode and reference with ~luna:read-authentication-settings~. Native login, logout and ~http-client~ reject a named personal INI. The broker below does not use this adapter.
 
 ** Operation policy and output
 
@@ -77,42 +77,42 @@ For the separate [[file:../cl-credentials/luna/README.md][inventory adapter]], p
 
 ~--raw~ returns sanitized structured data. Unlike the upstream CLI, this client omits secret and profile file contents, encoded or decoded, and does not print credential previews. Administrative policy does not reveal credentials. Errors and progress report local status instead of passing through arbitrary controller text.
 
-* Luna agent
+* Luna broker
 
-Use ~luna-agent~ for read-only inventory from a CLI or Autolith process that should never receive the Luna password or bearer token. Run one foreground agent per authorized Unix user. Unlock several clusters in that session. Any process with that user's UID and socket access can use every unlocked profile, including a modified client. Use least-privileged Luna accounts.
+Use ~luna-broker~ for read-only inventory from a CLI or Autolith process that should never receive the Luna password or bearer token. Run one foreground broker per authorized Unix user. Unlock several clusters in that session. Any process with that user's UID and socket access can use every unlocked profile, including a modified client. Use least-privileged Luna accounts.
 
 ** Installation and trusted configuration
 
-Build with ~make~ on x86-64 or arm64 Linux. Install the reviewed build with ~make install~ under a trusted prefix such as ~/usr/local~ (absolute path). Use a build directory, dependencies and SBCL cache outside the caller's control. Use ~/usr/bin/curl~ 7.83 or later. The agent is a standalone SBCL executable, independent of the Lode.
+Build with ~make~ on x86-64 or arm64 Linux. Install the reviewed build with ~make install~ under a trusted prefix such as ~/usr/local~ (absolute path). Use a build directory, dependencies and SBCL cache outside the caller's control. Use ~/usr/bin/curl~ 7.83 or later. The broker is a standalone SBCL executable, independent of the Lode.
 
-For example, to authorize Alice (UID 1001), provision a dedicated non-root service account with a private primary group. Give only Alice and the service account membership in that group. Have an administrator create ~/run/luna-alice~ with mode 0750, owned by the service account and group, after each boot. The agent creates its socket with mode 0660 and checks Linux ~SO_PEERCRED~ against the configured UID on every connection. Use separate accounts and sockets for different users.
+For example, to authorize Alice (UID 1001), provision a dedicated non-root service account with a private primary group. Give only Alice and the service account membership in that group. Have an administrator create ~/run/luna-alice~ with mode 0750, owned by the service account and group, after each boot. The broker creates its socket with mode 0660 and checks Linux ~SO_PEERCRED~ against the configured UID on every connection. Use separate accounts and sockets for different users.
 
-Save this JSON as ~/etc/luna-agent/alice.json~. Replace the UID and connection details. Use root or service ownership for the configuration, CA files and their parent directories. Use regular files, absolute literal paths, no symlinks and no group or world writes. Protect the executable and all runtime dependencies to the same standard.
+Save this JSON as ~/etc/luna-broker/alice.json~. Replace the UID and connection details. Use root or service ownership for the configuration, CA files and their parent directories. Use regular files, absolute literal paths, no symlinks and no group or world writes. Protect the executable and all runtime dependencies to the same standard.
 
 #+begin_src json
-{"uid": 1001, "socket": "/run/luna-alice/agent.sock",
+{"uid": 1001, "socket": "/run/luna-alice/broker.sock",
  "profiles": {
    "lab": {"endpoint": "https://lab.example.org:7050", "username": "reader",
-           "ca": "/etc/luna-agent/lab-ca.pem"},
+           "ca": "/etc/luna-broker/lab-ca.pem"},
    "west": {"endpoint": "https://west.example.org", "username": "alice"}
  }}
 #+end_src
 
-Use a DNS name or IPv4 address and optional port, without a path or trailing slash. Omit ~ca~ for system trust. Use lowercase profile names of 1 to 128 ASCII letters, digits, dots, underscores or hyphens. Reserve ~native~ and ~reset~. All agent profiles have a fixed read-only ceiling.
+Use a DNS name or IPv4 address and optional port, without a path or trailing slash. Omit ~ca~ for system trust. Use lowercase profile names of 1 to 128 ASCII letters, digits, dots, underscores or hyphens. Reserve ~native~ and ~reset~. All broker profiles have a fixed read-only ceiling.
 
 ** Unlocking and locking
 
 From a trusted terminal and clean environment as the service account, run:
 
 #+begin_src sh
-/usr/local/bin/luna-agent /etc/luna-agent/alice.json
+/usr/local/bin/luna-broker /etc/luna-broker/alice.json
 #+end_src
 
-At the ~agent>~ prompt, enter ~list~, then ~unlock lab~. Check the displayed account and endpoint before typing the password at the hidden prompt. Repeat for ~west~ as needed. Use ~lock lab~ to drop that session or ~quit~ to close the socket and end all sessions. After an unclean exit, check that the agent has stopped before removing a stale socket. Restart to change the trusted configuration. Each startup begins locked.
+At the ~broker>~ prompt, enter ~list~, then ~unlock lab~. Check the displayed account and endpoint before typing the password at the hidden prompt. Repeat for ~west~ as needed. Use ~lock lab~ to drop that session or ~quit~ to close the socket and end all sessions. After an unclean exit, check that the broker has stopped before removing a stale socket. Restart to change the trusted configuration. Each startup begins locked.
 
-The agent processes one request or terminal command at a time. It uses verified HTTPS and renews expiring JWTs on demand using each profile's in-memory password. After a 401, the next authorized request requires a new token. A 403 does not trigger renewal. There is no automatic replay. Locking drops local access, not remote tokens already issued by Luna.
+The broker processes one request or terminal command at a time. It uses verified HTTPS and renews expiring JWTs on demand using each profile's in-memory password. After a 401, the next authorized request requires a new token. A 403 does not trigger renewal. There is no automatic replay. Locking drops local access, not remote tokens already issued by Luna.
 
-Keep the service terminal, account, debugging rights and service launch environment out of the caller's control. The host administrator and configured HTTPS daemons are trusted. The agent disables its own core dumps, sets the inherited hard core size limit to zero and passes curl configuration through a pipe. Disable piped crash collection for the service and curl at the host level, since it can bypass that limit. Protect swap and hibernation images. Dropping a Lisp reference does not guarantee immediate memory erasure. Existing credentials readable by the caller are outside this protection.
+Keep the service terminal, account, debugging rights and service launch environment out of the caller's control. The host administrator and configured HTTPS daemons are trusted. The broker disables its own core dumps, sets the inherited hard core size limit to zero and passes curl configuration through a pipe. Disable piped crash collection for the service and curl at the host level, since it can bypass that limit. Protect swap and hibernation images. Dropping a Lisp reference does not guarantee immediate memory erasure. Existing credentials readable by the caller are outside this protection.
 
 ** Selecting a credential source
 
@@ -120,12 +120,12 @@ Use this form in =~/.config/luna/luna.sexp= for the CLI or in Autolith's ~luna.s
 
 #+begin_src lisp
 (:profile :lab
- :profiles ((:lab :credential-source :agent :socket "/run/luna-alice/agent.sock")
-            (:west :credential-source :agent :socket "/run/luna-alice/agent.sock")
+ :profiles ((:lab :credential-source :broker :socket "/run/luna-alice/broker.sock")
+            (:west :credential-source :broker :socket "/run/luna-alice/broker.sock")
             (:office :credential-source :ini :directory "/home/alice/.config/luna/office/")))
 #+end_src
 
-Select exactly one source per profile. The default is ~:ini~, using the profile's files and token cache only. For ~:agent~, specify only the socket and optionally ~:policy :read~. The profile name identifies an agent-side target. An unavailable source, locked profile or authentication error never causes a switch to the other source.
+Select exactly one source per profile. The default is ~:ini~, using the profile's files and token cache only. For ~:broker~, specify only the socket and optionally ~:policy :read~. The profile name identifies a broker-side target. An unavailable source, locked profile or authentication error never causes a switch to the other source.
 
 #+begin_src sh
 luna --profile lab access whoami
@@ -135,7 +135,7 @@ luna --profile-file /home/alice/.config/autolith/luna.sexp --profile lab node sh
 
 Put selectors before ~--policy~ and all other arguments. With just ~--profile-file FILE~, use its configured default. With neither selector, use the original native INI flow. Explicit INI profiles require verified HTTPS. For Autolith, reload settings and call e.g. ~luna.node {"operation":"list","profile":"lab"}~.
 
-Agent calls return JSON. Check ~status~ and ~result.data~. The CLI exits nonzero on failure. Only ~access whoami~, ~node list~ and ~node show NAME~ are enabled. Use one literal node name, without display flags, file inputs, ranges or scripts. Offline help describes the full catalog, not the permitted subset. The agent validates operations before HTTP, then limits results to identity and node/interface inventory fields. Other reads need separate review for sensitive content and side effects.
+Broker calls return JSON. Check ~status~ and ~result.data~. The CLI exits nonzero on failure. Only ~access whoami~, ~node list~ and ~node show NAME~ are enabled. Use one literal node name, without display flags, file inputs, ranges or scripts. Offline help describes the full catalog, not the permitted subset. The broker validates operations before HTTP, then limits results to identity and node/interface inventory fields. Other reads need separate review for sensitive content and side effects.
 
 For direct clients, send one UTF-8 JSON object such as ~{"profile":"lab","operation":"node show","args":{"name":"node001"}}~, LF and a write half-close. Read one LF-terminated JSON object to EOF. Requests and replies are limited to 64 KiB and 4 MiB including LF, with five seconds per I/O phase and a 30-second operation budget checked between requests.
 
@@ -152,11 +152,11 @@ From the project directory in SBCL:
     (values (luna:keys nodes) (luna:response-status response))))
 #+end_src
 
-Both ~luna:make-client~ and ~luna:http-client~ accept ~:policy :read|:write|:admin~ (default ~:write~). Use ~:read~ for an agent unless a higher ceiling is explicitly approved. ~luna:execute~ and the convenience functions check the ceiling before dispatch. ~luna:policy-denial~ records the canonical path, required class and ceiling. For a supplied client, CLI policy and the optional ~:policy~ on ~execute~ only narrow that ceiling.
+Both ~luna:make-client~ and ~luna:http-client~ accept ~:policy :read|:write|:admin~ (default ~:write~). Use ~:read~ for an AI agent unless a higher ceiling is explicitly approved. ~luna:execute~ and the convenience functions check the ceiling before dispatch. ~luna:policy-denial~ records the canonical path, required class and ceiling. For a supplied client, CLI policy and the optional ~:policy~ on ~execute~ only narrow that ceiling.
 
 Use ~(luna:operations :class :read)~ to list exactly the read descriptors, or omit ~:class~ for all descriptors. Look up a full invocation path with ~(luna:find-operation '("network" "dns" "list"))~. Inspect descriptors with ~luna:operation-path~, ~luna:operation-class~ and ~luna:operation-arguments~ without loading the CLI or opening a connection.
 
-~luna:request~, ~luna:api~ and ~luna:send-request~ are trusted transport primitives. They do not enforce operation policy or redact their return values. Give an agent only checked named operations, not arbitrary Lisp or transport access. A delegating service must independently validate the operation, its arguments and the grant.
+~luna:request~, ~luna:api~ and ~luna:send-request~ are trusted transport primitives. They do not enforce operation policy or redact their return values. Give an AI agent only checked named operations, not arbitrary Lisp or transport access. A delegating service must independently validate the operation, its arguments and the grant.
 
 Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-client :transport~ for offline use. Load ~:cl-luna-client/cli~ for the parser and rendering:
 
@@ -218,7 +218,7 @@ By default use profile ~native~ for the native Luna files described above. To se
                       ("bmcsetup.change.password.lab" "/home/alice/.config/luna/east/lab-input")))))
 #+end_src
 
-For [[*Luna agent][agent profiles]], use ~:credential-source :agent~ and ~:socket~. Give each named INI connection a dedicated private directory with ~luna.ini~ and its ~token~ cache. Use verified HTTPS with the system trust store or ~CA_FILE~. After a denial there is no retry with another identity.
+For [[*Luna broker][broker profiles]], use ~:credential-source :broker~ and ~:socket~. Give each named INI connection a dedicated private directory with ~luna.ini~ and its ~token~ cache. Use verified HTTPS with the system trust store or ~CA_FILE~. After a denial there is no retry with another identity.
 
 No local checkout or CLI is needed when the Lode is installed from Git. For ~access login~, approve a complete INI with an ~[API]~ section under ~login~. Match the configured endpoint, CA and requested username. For the ~:east~ profile above, ~/home/alice/.config/luna/east/login.ini~ (mode 0600) can contain:
 
@@ -236,7 +236,7 @@ Omit ~CA_FILE~ when using the system trust store. Reload settings with ~(luna-re
 
 Inspect ~(luna-status)~. Select a conversation preference with ~(luna-profile :east)~ or ~(luna-mode :read)~. Omit the argument to inspect the value, or pass ~:reset~ to use the default. Children inherit a snapshot. Use ~(luna-reload)~ after editing settings. Invalid settings leave the previous configuration in effect.
 
-Mode expresses intent (default ~:read~). Set ~:policy~ on each connection to enforce a ceiling: ~:read~, ~:write~ (default) or ~:admin~. All profiles are selectable by name. Grant only the permissions appropriate for the agent across all configured profiles. Daemon permissions also apply.
+Mode expresses intent (default ~:read~). Set ~:policy~ on each connection to enforce a ceiling: ~:read~, ~:write~ (default) or ~:admin~. All profiles are selectable by name. Grant only the permissions appropriate for the AI agent across all configured profiles. Daemon permissions also apply.
 
 ** Family tools
 
@@ -261,9 +261,9 @@ In the plugin checkout, run ~make check-lode~ for SDK, mock dispatch and loopbac
 
 * Verification and scope
 
-Run ~make check-agent~ as a non-root user with Python 3.10+, OpenSSL and ~setsid~. This PTY and loopback HTTPS test uses a separate, uninstalled test executable that permits the fixture's UID at startup. It exercises the real peer check, including a mismatch. Run ~make check-agent-uids~ to test the production executable with three separate UIDs in a private namespace. This requires util-linux ~unshare~ with subordinate UID/GID mappings and permission to mount a private tmpfs and change identities inside the namespace.
+Run ~make check-broker~ as a non-root user with Python 3.10+, OpenSSL and ~setsid~. This PTY and loopback HTTPS test uses a separate, uninstalled test executable that permits the fixture's UID at startup. It exercises the real peer check, including a mismatch. Run ~make check-broker-uids~ to test the production executable with three separate UIDs in a private namespace. This requires util-linux ~unshare~ with subordinate UID/GID mappings and permission to mount a private tmpfs and change identities inside the namespace.
 
-Run ~make check-agent-lode~ in the plugin checkout with the Autolith SDK to exercise Lode tool calls against the same single-UID fixture, including both unlocked clusters and a locked profile.
+Run ~make check-broker-lode~ in the plugin checkout with the Autolith SDK to exercise Lode tool calls against the same single-UID fixture, including both unlocked clusters and a locked profile.
 
 ~make test~ runs the ASDF suites with fake transports and reference fixtures. ~make integration~ runs the saved executable against a loopback HTTP server with a temporary home. ~make check~ runs both. To compare with the supplied ~luna-src/luna2-cli~ checkout at ~555926c~, use Python 3.14 for byte-identical argparse help and a development environment with the reference dependencies for the oracle:
 

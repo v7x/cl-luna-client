@@ -64,8 +64,8 @@
       (format nil "Luna: profile=~A mode=~(~A~) (intent), ~A."
               profile mode
               (cond ((null target) "profile unavailable, reselect before execution")
-                    ((eq :agent (profile-credential-source target))
-                     "policy=read via agent (access whoami, node list, node show NAME only)")
+                    ((eq :broker (profile-credential-source target))
+                     "policy=read via broker (access whoami, node list, node show NAME only)")
                     (t (format nil "policy=~(~A~)" (profile-policy target))))))))
 
 (defun luna-context (request)

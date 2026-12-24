@@ -1,6 +1,6 @@
 (in-package #:luna)
 
-(defun test-agent-operations ()
+(defun test-broker-operations ()
   ;; Invalid pathname designators make even constructing the INI path fail.
   (let* ((*personal-directory* :forbidden) (*controller-directory* :forbidden)
          (marker (symbol-name (gensym "PRIVATE-")))
@@ -16,7 +16,7 @@
                                            (make-response :status status :body reply
                                                           :headers (obj "Authorization" marker))))))
     (labels ((invoke (path args expected)
-               (let ((json (agent-invoke client "lab" path args)))
+               (let ((json (broker-invoke client "lab" path args)))
                  (assert (not (search marker json)))
                  (let ((report (decode-json json)))
                    (assert (equal expected (getv report "status")))

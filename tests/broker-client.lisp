@@ -1,6 +1,6 @@
 (in-package #:luna)
 
-(defun test-agent-client ()
+(defun test-broker-client ()
   (let* ((dir (sb-posix:mkdtemp (copy-seq "/tmp/luna-wire-XXXXXX")))
          (path (concatenate 'string dir "/socket"))
          (listener (make-instance 'sb-bsd-sockets:local-socket :type :stream))
@@ -21,15 +21,15 @@
                         (assert (handler-case
                                     (progn
                                       (sb-sys:with-deadline (:seconds (if terminate 1 0.05))
-                                        (accept-one #'read-agent-request))
+                                        (accept-one #'read-broker-request))
                                       nil)
                                   (transport-error () t))))
                    (sb-bsd-sockets:socket-close client))))
              (echo (peer)
-               (multiple-value-bind (profile operation args) (read-agent-request peer)
+               (multiple-value-bind (profile operation args) (read-broker-request peer)
                  (assert (equal "lab" profile))
                  (assert (equal "node show" operation))
-                 (write-agent-response peer (encode-json (obj "status" "ok" "result" args)))
+                 (write-broker-response peer (encode-json (obj "status" "ok" "result" args)))
                  t)))
       (unwind-protect
            (progn
@@ -40,7 +40,7 @@
              (reject (format nil "~A~%{}~%" request))
              (reject (format nil "~A{}~%" request))
              (reject (make-array 2 :element-type '(unsigned-byte 8) :initial-contents '(255 10)))
-             (reject (format nil "~A~A~%" request (make-string +agent-request-limit+ :initial-element #\Space)))
+             (reject (format nil "~A~A~%" request (make-string +broker-request-limit+ :initial-element #\Space)))
              (dolist (args '("null" "[]" "{\"x\":1,\"\\u0078\":2}" "{\"x\":[[]]}" "{},\"endpoint\":0"))
                (reject (format nil "{\"profile\":\"lab\",\"operation\":\"node list\",\"args\":~A}~%" args)))
              ;; A valid, multi-chunk UTF-8 exchange following bad requests.
@@ -48,7 +48,7 @@
                     (server (sb-thread:make-thread
                              (lambda () (handler-case (accept-one #'echo)
                                           (serious-condition (e) (type-of e))))))
-                    (reply (agent-call path "lab" '("node" "show") (obj "name" name))))
+                    (reply (broker-call path "lab" '("node" "show") (obj "name" name))))
                (assert (eq t (sb-thread:join-thread server :timeout 5)))
                (assert (equal name (getv reply "result" "name")))))
         (sb-bsd-sockets:socket-close listener)

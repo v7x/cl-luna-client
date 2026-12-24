@@ -178,7 +178,7 @@
   (let ((input (sb-ext:string-to-octets configuration :external-format :utf-8)))
     (when (> (length input) 10000000) (fail "HTTP request exceeds curl config limit"))
     (handler-case
-        ;; Disable curlrc first. The isolated agent also discards the inherited
+        ;; Disable curlrc first. The isolated broker also discards the inherited
         ;; environment (including SSLKEYLOGFILE, proxy and trust overrides).
         (let ((process (apply #'uiop:launch-program
                               (cons (if *isolated-curl* "/usr/bin/curl" "curl")

@@ -60,11 +60,11 @@
     (when (equal name "reset") (settings-error "The Luna profile :reset is reserved."))
     (check-options options '(:credential-source :policy :inputs :directory :socket))
     (case (getf options :credential-source :ini)
-      (:agent
+      (:broker
        (check-options options '(:credential-source :policy :socket))
        (when (or native (not (eq :read (getf options :policy :read))))
-         (settings-error "Use a named, read-only Luna agent profile."))
-       (make-profile :name name :policy :read :credential-source :agent
+         (settings-error "Use a named, read-only Luna broker profile."))
+       (make-profile :name name :policy :read :credential-source :broker
                      :socket (checked-local-path (getf options :socket))))
       (:ini
        (check-options options (if native '(:credential-source :policy :inputs)
@@ -73,7 +73,7 @@
                      :directory (unless native
                                   (checked-local-path (getf options :directory) :directory t))
                      :inputs (parse-inputs (getf options :inputs))))
-      (otherwise (settings-error "Expected :credential-source :ini or :agent.")))))
+      (otherwise (settings-error "Expected :credential-source :ini or :broker.")))))
 
 (defun parse-settings (options)
   (check-options options '(:mode :profile :profiles))
