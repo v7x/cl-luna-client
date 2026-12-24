@@ -1,8 +1,5 @@
 (in-package #:luna-lode)
 
-(defun operation-name (operation)
-  (format nil "~{~A~^ ~}" (rest (luna:operation-path operation))))
-
 (defun family-operations (family)
   (loop for op in (luna:operations)
         when (equal family (first (luna:operation-path op))) collect op))
@@ -15,9 +12,6 @@
         (let ((names (loop for op in operations when (eq class (luna:operation-class op))
                              collect (operation-name op))))
           (when names (format out " ~:(~A~): ~{~A~^, ~}." class names)))))))
-
-(defun operation-info (op)
-  (luna:obj "operation" (operation-name op) "class" (string-downcase (luna:operation-class op))))
 
 (defun family-help (family)
   (let ((default (luna:find-operation (list family))))
@@ -54,20 +48,6 @@
   (or (luna:find-operation (cons family (when name (uiop:split-string name :separator " "))))
       (luna::usage-error "Unknown or incomplete operation. Use help=true.")))
 
-(defun result-value (result)
-  ;; Prefer Luna's sanitized data over terminal formatting. A few views
-  ;; contain only a message, table or a tree of sections.
-  (labels ((json (value)
-             (typecase value
-               (null :null)
-               (luna:result (result-value value))
-               (list (map 'vector #'json value))
-               (otherwise value))))
-    (let ((data (luna:result-data result)))
-      (luna:obj "data" (and data (json data)) "message" (luna:result-message result)
-                "fields" (when (and (not data) (luna:result-fields result)) (json (luna:result-fields result)))
-                "rows" (when (and (not data) (luna:result-rows result)) (json (luna:result-rows result)))))))
-
 (defvar *target-function* 'call-with-target "Dynamically bind a mock client provider for tests.")
 (defvar *operation-seconds* 600)
 
@@ -85,45 +65,16 @@
                (call-with-inputs profile inv (lambda (ready) (luna:execute client ready)))))))
 
 (defun run-operation (op profile args)
-  ;; Capture only typed job events. Never surface arbitrary condition reports,
-  ;; response text, prompts, terminal warnings or the invocation itself.
-  (let* ((info (operation-info op)) (rows nil) (failed nil) (succeeded nil)
-         (luna::*operation-deadline* (+ (get-internal-real-time)
-                                      (* *operation-seconds* internal-time-units-per-second)))
-         (luna::*diagnostic-level* nil)
-         (*standard-input* (make-string-input-stream "")) (*error-output* (make-broadcast-stream))
-         (luna::*job-observer*
-           (lambda (event &optional value status)
-             (ecase event
-               (:poll (when value (setf (gethash "request_id" info) value)))
-               (:failed (setf failed t))
-               (:row (push (luna:obj "node" value "status" status) rows)
-                     (cond ((equal status "FAILED") (setf failed t))
-                           ((not (equal status "SKIPPED")) (setf succeeded t))))))))
-    (setf (gethash "profile" info) (profile-name profile))
-    (labels ((report (status &optional detail)
-               (setf (gethash "status" info) status)
-               (when detail (setf (gethash "detail" info) detail))
-               (when rows (setf (gethash "outcomes" info) (coerce (reverse rows) 'vector)))
-               (luna:encode-json info)))
-      (handler-case
-          (let* ((result (invoke op profile args))
-                 (status (cond ((and failed succeeded) "partial") (failed "failed") (t "ok"))))
-            (handler-case
-                (progn (setf (gethash "result" info) (result-value result)) (report status))
-              (error ()
-                (remhash "result" info)
-                (report status "Could not render the result. Do not repeat a mutation."))))
-        (input-required (e) (report "input-required" (luna:error-message e)))
-        (luna:policy-denial () (report "denied"))
-        (luna:usage-error () (report (if succeeded "partial" "invalid")
-                                     "Check the operation signature with help=true."))
-        (luna:daemon-error (e)
-          (let ((code (luna:error-status e)))
-            (when (typep code '(integer 100 599)) (setf (gethash "http" info) code))
-            (report (cond (succeeded "partial") ((member code '(401 403)) "denied") (t "failed")))))
-        (error () (report (cond (succeeded "partial") (failed "failed") (t "unknown"))
-                          "Check the target and operation state before retrying."))))))
+  (ecase (profile-credential-source profile)
+    (:ini
+     (luna::operation-report op (lambda () (invoke op profile args))
+                             :profile (profile-name profile) :seconds *operation-seconds*))
+    (:agent
+     ;; No target creation, input expansion, or discovery on this path.
+     (let ((input (handler-case (luna::structured-input args)
+                    (luna:usage-error () (luna::usage-error "Expected a JSON object.")))))
+       (luna:encode-json (luna::agent-call (profile-socket profile) (profile-name profile)
+                                           (luna:operation-path op) input))))))
 
 (defun dispatch (family arguments)
   (handler-case
@@ -142,6 +93,7 @@
           (run-operation op target args)))
     (luna:policy-denial (e) (luna:encode-json (luna:obj "status" "denied" "detail" (luna:error-message e))))
     (luna:usage-error (e) (luna:encode-json (luna:obj "status" "invalid" "detail" (luna:error-message e))))
+    (luna:transport-error () (luna:encode-json (luna:obj "status" "failed" "detail" "Luna agent unavailable or invalid response.")))
     (error () "{\"status\":\"unknown\",\"detail\":\"Check operation state before retrying.\"}")))
 
 (defmacro define-family-tools ()
@@ -154,7 +106,7 @@
                 ,(format nil "luna.~A help=true" family)
                 :parameters ((operation :string "Subcommand path, e.g. list or dns list.")
                              (help :boolean "Show family operations or one signature offline.")
-                             (profile :string "Required for execution. Use the named connection in Luna context.")
+                             (profile :string "Required. Use the named connection in Luna context. Agent profiles support approved read operations only.")
                              (args :string "JSON object string, default {}. Use help for local input references. Never send secrets or local paths."))
                 (arguments) (dispatch ,family arguments)))))
 

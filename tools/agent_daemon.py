@@ -1,0 +1,401 @@
+"""Exercise the saved agent and CLI with private PTYs and disposable HTTPS servers."""
+import argparse
+import base64
+from contextlib import contextmanager, ExitStack
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import select
+import shutil
+import socket
+import ssl
+import subprocess
+import tempfile
+import termios
+import threading
+import time
+
+BUILD = Path(__file__).resolve().parents[1] / 'build'
+HOST = '127.0.0.1'
+SERVICE, CLIENT, DENIED = 1, 2, 3
+MARKERS = []
+
+
+def marker():
+    value = secrets.token_urlsafe(24)
+    MARKERS.append(value.encode())
+    return value
+
+
+def check_output(data):
+    assert not any(value in data for value in MARKERS), 'Credential marker in output'
+    return data
+
+
+def check_processes(agent):
+    # Sample only our agent and its direct curl children, while HTTP is pending.
+    process = Path(f'/proc/{agent.process.pid}')
+    paths = [process]
+    for task in process.glob('task/*/children'):
+        try:
+            paths.extend(Path('/proc') / pid for pid in task.read_text().split())
+        except (PermissionError, FileNotFoundError):
+            pass
+    for path in paths:
+        name = 'agent' if path == process else 'curl'
+        for field in ('cmdline', 'environ'):
+            try:
+                data = (path / field).read_bytes()
+                if any(value in data for value in MARKERS):
+                    agent.checked.add('LEAK')
+                agent.checked.add(f'{name}/{field}')
+            except (PermissionError, FileNotFoundError):
+                pass  # PR_SET_DUMPABLE and procfs restrictions may hide these.
+
+
+class Handler(BaseHTTPRequestHandler):
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionError, ssl.SSLError):
+            # A failed certificate check may close TLS before any HTTP request.
+            if getattr(self, 'raw_requestline', None):
+                raise
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, **body):
+        if self.server.agent:
+            check_processes(self.server.agent)
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        site = self.server
+        site.calls.append(self.path)
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path != '/token' or body != dict(username=site.name, password=site.password):
+            return self.reply(401, message=site.password)
+        site.expiry = int(time.time()) + site.ttl
+        payload = json.dumps(dict(exp=site.expiry)).encode()
+        encoded = base64.urlsafe_b64encode(payload).decode().rstrip('=')
+        site.token = f'e30.{encoded}.{marker()}'
+        self.reply(201, token=site.token)
+
+    def do_GET(self):
+        site = self.server
+        site.calls.append(self.path)
+        if self.path == '/version':
+            return self.reply(200, version='fixture')
+        if self.headers.get('x-access-tokens') != site.token:
+            return self.reply(401, message=site.password)
+        if self.path in ('/config/node', '/config/node/n1'):
+            return self.reply(200, config=dict(node=dict(n1=dict(name='n1', status='up'))))
+        if self.path != '/whoami':
+            return self.reply(404)
+        if site.failure:
+            return self.reply(site.failure, user=site.password, message=site.password, token=site.token)
+        self.reply(200, user=site.name, id=7, source='local', admin=False, usergroups={})
+
+
+@contextmanager
+def cluster(home, name):
+    cert, key = home / f'{name}.pem', home / f'{name}.key'
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                    '-days', '1', '-subj', f'/CN={name}', '-addext', f'subjectAltName=IP:{HOST}',
+                    '-out', cert, '-keyout', key], check=True, stderr=subprocess.DEVNULL)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    key.unlink()
+    cert.chmod(0o644)
+    with HTTPServer((HOST, 0), Handler) as site:
+        site.socket = tls.wrap_socket(site.socket, server_side=True)
+        site.config = dict(endpoint=f'https://{HOST}:{site.server_port}', username=name, ca=str(cert))
+        site.name, site.password, site.token = name, marker(), ''
+        site.calls, site.failure, site.ttl = [], None, 3600
+        site.agent = None
+        thread = threading.Thread(target=site.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield site
+        finally:
+            site.shutdown()
+            thread.join()
+
+
+@contextmanager
+def as_peer(uid):
+    if uid is None:
+        yield
+        return
+    os.setegid(SERVICE)
+    os.seteuid(uid)
+    try:
+        yield
+    finally:
+        os.seteuid(0)
+        os.setegid(0)
+
+
+def run_as(uid):
+    return {} if uid is None else dict(user=uid, group=SERVICE, extra_groups=[])
+
+
+class Agent:
+    def __init__(self, home, single):
+        self.home = home
+        self.checked = set()
+        self.sock = home / 'agent.sock'
+        self.client = None if single else CLIENT
+        self.env = dict(HOME=str(home), TMPDIR=str(home), PATH='/usr/bin:/bin', LANG='C.UTF-8')
+        self.exe = home / ('luna-agent-test' if single else 'luna-agent')
+        for binary in (self.exe, home / 'luna'):
+            shutil.copy(BUILD / binary.name, binary)
+            binary.chmod(0o755)
+        self.settings = home / 'luna.sexp'
+        self.settings.write_text('(:profile :lab :profiles ((:native :credential-source :ini)' + ''.join(
+            f'(:{profile} :credential-source :agent :socket "{self.sock}")'
+            for profile in ('lab', 'west', 'badca', 'badhost')) + '))')
+        self.settings.chmod(0o644)
+
+    def expect(self, prompt):
+        data = b''
+        deadline = time.monotonic() + 15
+        while not data.endswith(prompt):
+            ready, _, _ = select.select([self.tty], [], [], max(0, deadline - time.monotonic()))
+            if not ready or self.process.poll() is not None:
+                raise RuntimeError(f'Missing terminal prompt {prompt!r}, exit {self.process.poll()}')
+            data += os.read(self.tty, 4096)
+            assert len(data) < 65536
+        return check_output(data)
+
+    def command(self, command, password=None):
+        os.write(self.tty, command.encode() + b'\n')
+        if password:
+            self.expect(b'Password: ')
+            deadline = time.monotonic() + 2
+            while termios.tcgetattr(self.tty)[3] & termios.ECHO:
+                assert time.monotonic() < deadline, 'Password prompt left echo enabled'
+                time.sleep(0.01)
+            os.write(self.tty, password.encode() + b'\n')
+        result = self.expect(b'agent> ')
+        assert termios.tcgetattr(self.tty)[3] & termios.ECHO
+        return result
+
+    @contextmanager
+    def running(self, profiles, uid, *, eof=False):
+        config = self.home / 'config.json'
+        config.write_text(json.dumps(dict(uid=uid, socket=str(self.sock), profiles=profiles)))
+        config.chmod(0o644)
+        files = set(self.home.rglob('*'))
+        with ExitStack() as stack:
+            self.tty, slave = os.openpty()
+            stack.callback(os.close, self.tty)
+            stack.callback(os.close, slave)
+            self.process = stack.enter_context(subprocess.Popen(
+                ['setsid', '--ctty', self.exe, config], cwd=self.home,
+                env=dict(self.env, SSLKEYLOGFILE=str(self.home / 'forbidden-key-log')),
+                stdin=slave, stdout=slave, stderr=slave,
+                **run_as(SERVICE if self.client else None)))
+            try:
+                self.expect(b'agent> ')
+                assert self.sock.is_socket() and self.sock.stat().st_mode & 0o777 == 0o660
+                yield
+                os.write(self.tty, b'\x04' if eof else b'quit\n')
+                assert self.process.wait(timeout=10) == 0
+                tail = b''
+                while select.select([self.tty], [], [], 0)[0]:
+                    tail += os.read(self.tty, 4096)
+                check_output(tail)
+            finally:
+                if self.process.poll() is None:
+                    self.process.kill()
+        assert files == set(self.home.rglob('*')), 'Unexpected files or socket after shutdown'
+
+    def cli(self, profile, success, command='access whoami'):
+        result = subprocess.run([self.home / 'luna', '--profile-file', self.settings, '--profile',
+                                 profile, *command.split()], cwd=self.home, env=self.env,
+                                capture_output=True, stdin=subprocess.DEVNULL, timeout=15,
+                                **run_as(self.client))
+        check_output(result.stdout + result.stderr)
+        assert (result.returncode == 0) == success, f'{profile}: exit {result.returncode}'
+        if success:
+            if profile == 'native':
+                assert b'iniuser' in result.stdout
+                return
+            data = json.loads(result.stdout)['result']['data']
+            if command == 'access whoami':
+                assert data['user'] == profile
+            return data
+
+    def request(self, data, denied=False, incomplete=False):
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(10)
+            with as_peer(DENIED if denied and self.client else self.client):
+                conn.connect(str(self.sock))
+            result = b''
+            try:
+                conn.sendall(data)
+                if not incomplete:
+                    conn.shutdown(socket.SHUT_WR)
+                while chunk := conn.recv(4096):
+                    result += chunk
+                    assert len(result) <= 4194304
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            check_output(result)
+            if result:
+                assert result.endswith(b'\n') and result.count(b'\n') == 1
+                return json.loads(result)['status']
+            return None
+
+
+def frame(**changes):
+    request = dict(profile='lab', operation='access whoami', args={})
+    return json.dumps(request | changes).encode() + b'\n'
+
+
+def prepare_ini(agent, site):
+    # Only this unrelated, disposable INI login should ever get a token cache.
+    directory = agent.home / '.luna'
+    directory.mkdir(mode=0o700)
+    ini = directory / 'luna.ini'
+    ini.write_text(f'[API]\nPROTOCOL=https\nENDPOINT={HOST}:{site.server_port}\n'
+                   f'VERIFY_CERTIFICATE=yes\nCA_FILE={site.config["ca"]}\n'
+                   f'USERNAME={site.name}\nPASSWORD={site.password}\n')
+    ini.chmod(0o600)
+    if agent.client:
+        os.chown(directory, CLIENT, SERVICE)
+        os.chown(ini, CLIENT, SERVICE)
+    agent.cli('native', True)
+    assert site.calls == ['/version', '/token', '/whoami']
+    site.calls.clear()
+
+
+def exercise(agent, lab, west, ini, lode):
+    prepare_ini(agent, ini)
+    lab.agent = west.agent = agent
+    profiles = dict(lab=lab.config, west=west.config, badca=lab.config | dict(ca=west.config['ca']))
+    # The certificate has an IP SAN only, so hostname verification must reject localhost.
+    profiles['badhost'] = lab.config | dict(endpoint=f'https://localhost:{lab.server_port}')
+    uid = agent.client or os.getuid()
+    with agent.running(profiles, uid):
+        agent.cli('lab', False)
+        for profile in ('badca', 'badhost'):
+            agent.command(f'unlock {profile}', lab.password)
+            agent.cli(profile, False)
+        assert not lab.calls and not west.calls
+        lab.ttl = 3
+        agent.command('unlock lab', lab.password)
+        assert lab.calls == ['/token']
+        lab.ttl = 3600
+        agent.cli('lab', True)
+        agent.command('unlock west', marker())
+        agent.cli('west', False)
+        agent.command('unlock west', west.password)
+        agent.cli('west', True)
+        listing = agent.command('list')
+        assert b'lab' in listing and b'west' in listing
+        before = lab.calls[:], west.calls[:]
+        for data in (b'not json\n', b'x' * 65537, frame()[:-1], frame() * 2,
+                     frame(profile='missing'), frame(operation='access logout'),
+                     frame(operation='access login'), frame(operation='cloud remove', args={'name': 'x'}),
+                     frame(args={'file': str(agent.exe)}), frame(endpoint=west.config['endpoint']),
+                     frame(operation='node show', args={'name': '../token'}),
+                     frame(policy='admin'), frame(operation='../token')):
+            assert agent.request(data) in (None, 'invalid', 'denied')
+        # A valid JSON request without EOF must time out before dispatch.
+        assert agent.request(frame(), incomplete=True) in (None, 'invalid')
+        if agent.client:
+            with as_peer(CLIENT):
+                for path in (agent.home, agent.exe, agent.home / 'config.json'):
+                    assert not os.access(path, os.W_OK, effective_ids=True)
+                assert not os.access(f'/proc/{agent.process.pid}/mem', os.R_OK, effective_ids=True)
+            assert agent.request(frame(), denied=True) in (None, 'denied')
+        assert before == (lab.calls, west.calls)
+        time.sleep(max(0, lab.expiry + 0.1 - time.time()))
+        assert agent.request(frame()) == 'ok'
+        assert lab.calls == ['/token', '/whoami', '/token', '/whoami']
+        for code in (401, 403):
+            lab.failure = code
+            agent.cli('lab', False)
+            lab.failure = None
+            agent.cli('west', True)
+            agent.cli('lab', True)
+        assert lab.calls[4:] == ['/whoami', '/token', '/whoami', '/whoami', '/whoami']
+        assert west.calls == ['/token', '/token', '/whoami', '/whoami', '/whoami']
+        assert agent.cli('lab', True, 'node list')['n1']['name'] == 'n1'
+        assert agent.cli('lab', True, 'node show n1')['name'] == 'n1'
+        if lode:
+            with tempfile.TemporaryDirectory() as home:
+                result = subprocess.run(lode, env=dict(agent.env, HOME=home, TMPDIR=home,
+                                                       LUNA_TEST_SETTINGS=str(agent.settings)),
+                                        capture_output=True, stdin=subprocess.DEVNULL, timeout=90)
+                check_output(result.stdout + result.stderr)
+                result.check_returncode()
+            assert lab.calls[-2:] == ['/whoami', '/config/node/n1']
+            assert west.calls[-1:] == ['/whoami']
+            print('Lode tool calls passed against both unlocked profiles and one locked profile')
+        # Refuse HTTP success responses that echo secrets into ordinary fields.
+        lab.failure = 200
+        agent.cli('lab', False)
+        lab.failure = None
+        assert not ini.calls
+        ini.failure = 403
+        before = lab.calls[:], west.calls[:]
+        agent.cli('native', False)
+        assert before == (lab.calls, west.calls)
+        ini.failure = None
+        assert ini.calls == ['/version', '/whoami']
+        ini.calls.clear()
+        agent.command('lock lab')
+        agent.cli('lab', False)
+        agent.cli('west', True)
+    agent.cli('lab', False)
+    assert not ini.calls
+    agent.cli('native', True)
+    assert ini.calls == ['/version', '/whoami']
+    with agent.running(profiles, uid, eof=True):
+        agent.cli('west', False)
+    if not agent.client:
+        with agent.running(profiles, uid + 1):
+            agent.command('unlock lab', lab.password)
+            before = lab.calls[:]
+            assert agent.request(frame()) in (None, 'denied')
+            assert before == lab.calls
+    assert 'LEAK' not in agent.checked, 'Credential marker in process arguments or environment'
+    print('Inspected fixture /proc entries:', ', '.join(sorted(agent.checked)) or 'none accessible')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--single-uid', action='store_true', help='Use the test-only agent build')
+    parser.add_argument('--lode', nargs=argparse.REMAINDER, help='Run SDK checks against the fixture')
+    args = parser.parse_args()
+    single = args.single_uid
+    if single:
+        assert os.getuid() != 0
+    else:
+        assert os.getuid() == 0 and Path('/proc/self/uid_map').read_text().split()[1] != '0'
+    with tempfile.TemporaryDirectory(dir='/tmp') as temp:
+        home = Path(temp)
+        if not single:
+            os.chown(home, SERVICE, SERVICE)
+        home.chmod(0o750)
+        with ExitStack() as stack:
+            sites = [stack.enter_context(cluster(home, name)) for name in ('lab', 'west', 'iniuser')]
+            exercise(Agent(home, single), *sites, args.lode)
+    print('Agent HTTPS and CLI integration passed:', 'single UID' if single else 'separate UIDs')
+
+
+if __name__ == '__main__':
+    if not __debug__:
+        raise SystemExit('Run with assertions enabled')
+    main()

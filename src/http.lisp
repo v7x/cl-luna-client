@@ -6,6 +6,7 @@
 
 ;;; Bind around a trusted client's entire lifetime, including login and probes.
 (defvar *strict-http* nil)
+(defvar *isolated-curl* nil)
 (defvar *http-response-limit* (* 16 1024 1024))
 
 (defun personal-directory ()
@@ -177,12 +178,16 @@
   (let ((input (sb-ext:string-to-octets configuration :external-format :utf-8)))
     (when (> (length input) 10000000) (fail "HTTP request exceeds curl config limit"))
     (handler-case
-        (let ((process (uiop:launch-program
-                        '("curl" "--disable" "--silent" "--globoff" "--path-as-is"
-                          "--proto" "=http,https" "--write-out" "\\nLUNA:%{http_code}:%{header_json}"
-                          "--config" "-")
-                        :input :stream :output :stream :error-output nil
-                        :element-type '(unsigned-byte 8)))
+        ;; Disable curlrc first. The isolated agent also discards the inherited
+        ;; environment (including SSLKEYLOGFILE, proxy and trust overrides).
+        (let ((process (apply #'uiop:launch-program
+                              (cons (if *isolated-curl* "/usr/bin/curl" "curl")
+                                    '("--disable" "--silent" "--globoff" "--path-as-is"
+                                      "--proto" "=http,https" "--write-out" "\\nLUNA:%{http_code}:%{header_json}"
+                                      "--config" "-"))
+                              :input :stream :output :stream :error-output nil
+                              :element-type '(unsigned-byte 8)
+                              (when *isolated-curl* '(:environment ("LC_ALL=C")))))
               bytes status)
           (unwind-protect
                (with-open-stream (out (uiop:process-info-output process))
@@ -243,18 +248,24 @@
     (decode-base64 (concatenate 'string base64 (make-string (mod (- (length part)) 4)
                                                            :initial-element #\=)))))
 
+(defun http-jwt-expiry (token)
+  "Return the JWT expiry in universal time, or NIL for an unusable token."
+  (ignore-errors
+    (let ((parts (split #\. token)))
+      (when (and (= 3 (length parts)) (every #'plusp (mapcar #'length parts))
+                 (every (lambda (c) (or (alphanumericp c) (find c "._-"))) token))
+        (flet ((decode (part)
+                 (decode-json (sb-ext:octets-to-string (http-jwt-bytes part) :external-format :utf-8))))
+          (let ((exp (getv (decode (second parts)) "exp")))
+            (when (and (hash-table-p (decode (first parts))) (http-jwt-bytes (third parts))
+                       (realp exp))
+              (+ exp 2208988800))))))))
+
 (defun http-cached-token (file)
   (ignore-errors
     (when (http-readable-p file)
-      (let* ((token (uiop:read-file-string file)) (parts (split #\. token)))
-        (when (and (= 3 (length parts)) (every #'plusp (mapcar #'length parts))
-                   (every (lambda (c) (or (alphanumericp c) (find c "._-"))) token))
-          (flet ((decode (part)
-                   (decode-json (sb-ext:octets-to-string (http-jwt-bytes part) :external-format :utf-8))))
-            (let ((exp (getv (decode (second parts)) "exp")))
-              (when (and (hash-table-p (decode (first parts))) (http-jwt-bytes (third parts))
-                         (realp exp) (> exp (- (get-universal-time) 2208988800)))
-                token))))))))
+      (let* ((token (uiop:read-file-string file)) (expiry (http-jwt-expiry token)))
+        (when (and expiry (> expiry (get-universal-time))) token)))))
 
 (defun authentication-settings (api)
   (let* ((label (getv api "AUTHENTICATION"))
@@ -352,21 +363,27 @@
   (finish-output out)
   (or (read-line *standard-input* nil) (fail "Input required")))
 
+(defun http-hidden-prompt (fd prompt out)
+  (let ((original (sb-posix:tcgetattr fd)) (hidden (sb-posix:tcgetattr fd)))
+    (setf (sb-posix:termios-lflag hidden) (logandc2 (sb-posix:termios-lflag hidden) sb-posix:echo))
+    (unwind-protect
+         (progn (sb-posix:tcsetattr fd sb-posix:tcsaflush hidden)
+                (when (logtest sb-posix:echo (sb-posix:termios-lflag (sb-posix:tcgetattr fd)))
+                  (fail "Cannot disable terminal echo"))
+                (http-prompt prompt out))
+      (sb-posix:tcsetattr fd sb-posix:tcsaflush original)
+      (terpri out)
+      (finish-output out))))
+
 (defun prompt-password (prompt)
   (if (interactive-stream-p *standard-input*)
-      (let ((original (sb-posix:tcgetattr 0)) (hidden (sb-posix:tcgetattr 0)))
-        (setf (sb-posix:termios-lflag hidden) (logandc2 (sb-posix:termios-lflag hidden) sb-posix:echo))
-        (unwind-protect
-             (progn (sb-posix:tcsetattr 0 sb-posix:tcsaflush hidden)
-                    (http-prompt prompt *error-output*))
-          (sb-posix:tcsetattr 0 sb-posix:tcsaflush original)
-          (terpri *error-output*)))
+      (http-hidden-prompt 0 prompt *error-output*)
       (http-prompt prompt *error-output*)))
 
 (defun login (inv)
   (let* ((file (personal-ini)) (cache (personal-token))
          (ini (or (read-ini file) (obj)))
-         (controller (getv (read-ini (controller-ini)) "API")))
+         (controller (when *controller-directory* (getv (read-ini (controller-ini)) "API"))))
     (require-native-authentication (getv ini "API"))
     (require-native-authentication controller)
     (login-native inv file cache ini controller)))
@@ -381,7 +398,7 @@
          ;; Select the CA and endpoint together. Never transfer a personal
          ;; trust setting to a controller discovered during a later login.
          (personal (getv ini "API"))
-         (target (if (getv personal "CA_FILE") personal controller))
+         (target (if (or (null *controller-directory*) (getv personal "CA_FILE")) personal controller))
          (ca-file (getv target "CA_FILE"))
          (endpoint (or (getv target "ENDPOINT")
                        (and controller (eq target controller) "localhost:7050")

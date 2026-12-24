@@ -62,8 +62,11 @@
   (destructuring-bind (&key mode profile) intent
     (let ((target (lookup-profile profile config)))
       (format nil "Luna: profile=~A mode=~(~A~) (intent), ~A."
-              profile mode (if target (format nil "policy=~(~A~)" (profile-policy target))
-                               "profile unavailable, reselect before execution")))))
+              profile mode
+              (cond ((null target) "profile unavailable, reselect before execution")
+                    ((eq :agent (profile-credential-source target))
+                     "policy=read via agent (access whoami, node list, node show NAME only)")
+                    (t (format nil "policy=~(~A~)" (profile-policy target))))))))
 
 (defun luna-context (request)
   (let ((intent (current-intent (host :request-context-conversation request))))

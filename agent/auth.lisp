@@ -1,0 +1,73 @@
+(in-package #:luna)
+
+(defun prompt-agent-password ()
+  "Use the agent's trusted terminal, never redirected stdin."
+  (unless (typep *terminal-io* 'sb-sys:fd-stream) (fail "Terminal required"))
+  (let ((*standard-input* *terminal-io*))
+    (http-hidden-prompt (sb-sys:fd-stream-fd *terminal-io*) "Password: " *terminal-io*)))
+
+(defun check-agent-target (endpoint username ca-file)
+  "Allow only an HTTPS origin with a DNS name or IPv4 address and optional port."
+  (unless (and (stringp endpoint) (<= 9 (length endpoint) 267)
+               (uiop:string-prefix-p "https://" endpoint)
+               (stringp username) (plusp (length username)) (every #'graphic-char-p username))
+    (fail "Invalid agent target"))
+  (destructuring-bind (host &optional port &rest extra) (split #\: (subseq endpoint 8))
+    (unless (and (null extra) (<= 1 (length host) 253)
+                 (every (lambda (label)
+                          (and (<= 1 (length label) 63)
+                               (char/= #\- (char label 0))
+                               (char/= #\- (char label (1- (length label))))
+                               (every (lambda (c) (and (< (char-code c) 128)
+                                                       (or (alphanumericp c) (char= c #\-)))) label)))
+                        (split #\. host))
+                 (or (null port) (and (<= 1 (length port) 5)
+                                      (every (lambda (c) (char<= #\0 c #\9)) port)
+                                      (<= 1 (parse-integer port) 65535))))
+      (fail "Invalid agent HTTPS origin")))
+  (when ca-file
+    (unless (and (stringp ca-file) (uiop:string-prefix-p "/" ca-file)
+                 (every #'graphic-char-p ca-file) (http-readable-p ca-file))
+      (fail "Agent CA must be an absolute path to a readable file")))
+  t)
+
+(defun check-agent-response (response password token)
+  ;; Reject direct credential echoes even in ordinary, unredacted data fields.
+  ;; Only decoded text/JSON reaches the operation handlers. Discard headers.
+  (labels ((check (value)
+             (typecase value
+               (string (when (or (search token value) (search password value))
+                         (http-fail "Unsafe Luna response")))
+               (hash-table (maphash (lambda (key item) (check key) (check item)) value))
+               ((vector (unsigned-byte 8)) (http-fail "Unexpected binary Luna response"))
+               (vector (map nil #'check value)))))
+    (check (response-body response))
+    (setf (response-headers response) nil)
+    response))
+
+(defun unlock-client (endpoint username ca-file password)
+  "Authenticate once and return an isolated, read-only client for serial use."
+  (check-agent-target endpoint username ca-file)
+  (unless (and (stringp password) (plusp (length password))) (fail "Password required"))
+  (let ((api (obj "PROTOCOL" "https" "VERIFY_CERTIFICATE" "yes" "ENDPOINT" (subseq endpoint 8)
+                  "USERNAME" username "PASSWORD" password "CA_FILE" ca-file))
+        token expiry)
+    (labels ((renew ()
+               (let* ((*strict-http* t) (*isolated-curl* t)
+                      (new (http-fetch-token api))
+                      (exp (and (<= (length new) 16384) (http-jwt-expiry new))))
+                 (unless (and exp (> exp (get-universal-time)))
+                   (http-fail "Unusable Luna authentication token"))
+                 (setf token new expiry exp)))
+             (send (request)
+               (let ((*strict-http* t) (*isolated-curl* t))
+                 (unless (and token (> expiry (get-universal-time))) (renew))
+                 (check-operation-deadline)
+                 (handler-case
+                     (check-agent-response (http-api-exchange api request token) password token)
+                   (daemon-error (e)
+                     ;; Never replay a request, even for GET. Renew on the next call.
+                     (when (eql 401 (error-status e)) (setf token nil))
+                     (error e))))))
+      (renew)
+      (make-client :transport #'send :policy :read))))

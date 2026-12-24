@@ -44,11 +44,49 @@
             (t (message-result (format nil "Kindly choose from [~{'~A'~^, ~}]."
                                        (cli-action-order family children))))))))
 
-(defun run-cli (argv &key client (validate t))
-  "Run an argv list (excluding program name). Return exit status, never terminate the caller."
-  (let ((*diagnostic-level* nil) (connection client) effective descriptor)
+(defun cli-profile-options (argv)
+  "Consume profile selectors before the normal Luna grammar, without probing credentials."
+  (let ((words (items argv)) file name)
+    (loop for option = (first words)
+          while (member option '("--profile-file" "--profile") :test #'equal) do
+      (pop words)
+      (let ((value (pop words)))
+        (unless (and (plusp (length value)) (not (uiop:string-prefix-p "-" value)))
+          (usage-error "Expected a value for ~A" option))
+        (if (equal option "--profile-file")
+            (if file (usage-error "Duplicate --profile-file") (setf file value))
+            (if name (usage-error "Duplicate --profile") (setf name value)))))
+    ;; A misplaced selector must fail before dynamic controller discovery.
+    (loop for word in words until (equal word "--")
+          when (member (subseq word 0 (position #\= word)) '("--profile" "--profile-file") :test #'equal)
+            do (usage-error "Use --profile-file FILE or --profile NAME before all other options"))
+    (values words
+            (when (or file name)
+              (let ((config (load-settings (or file (merge-pathnames ".config/luna/luna.sexp"
+                                                                      (user-homedir-pathname))))))
+                (or (lookup-profile (or name (settings-profile config)) config)
+                    (usage-error "Unknown Luna profile")))))))
+
+(defun cli-agent-arguments (descriptor inv)
+  ;; Select only structured destinations. Let the agent reapply defaults and
+  ;; derive selectors itself. For zero-argument flags true means "supplied".
+  (let ((args (obj)))
+    (dolist (action (structured-arguments descriptor) args)
+      (let* ((dest (getv action "dest")) (value (arg inv dest)))
+        (unless (or (null value) (eq value :null) (equal value (getv action "default")))
+          (setf (gethash dest args) (if (eql 0 (getv action "nargs")) t value)))))))
+
+(defun run-cli-command (argv profile client validate)
+  (when (and client profile) (usage-error "Cannot combine a supplied client and a profile"))
+  (let* ((*diagnostic-level* nil) (connection client) effective descriptor
+         (agent (and profile (eq :agent (profile-credential-source profile))))
+         (directory (and profile (profile-directory profile)))
+         (*strict-http* (or *strict-http* (not (null profile))))
+         (*personal-directory* (or directory *personal-directory*))
+         (*controller-directory* (unless directory *controller-directory*)))
     (labels ((check-operation (path requested)
-               (setf effective (cli-effective-policy client requested)
+               (setf effective (if profile (narrow-policy (profile-policy profile) requested)
+                                    (cli-effective-policy client requested))
                      descriptor (unless (cli-prefix-children path)
                                   (authorize-operation path effective))))
              (connect ()
@@ -56,27 +94,46 @@
              (controllers ()
                (handler-case (controller-names (connect))
                  (luna-error (e) (when (eql 500 (error-status e)) (error e)) nil))))
-      (handler-case
-          (let ((inv (parse-cli argv :controllers #'controllers :check-operation #'check-operation)))
-            (cond
-              ((result-p inv) (render-result inv))
-              ((null descriptor) (render-result (cli-prefix inv)))
-              (t
-               (unless client (log-invocation inv))
-               (if (member (operation-path descriptor) '(("access" "login") ("access" "logout")) :test #'equal)
-                   ;; These operations manage local credentials without an existing connection.
-                   (unless connection (setf connection (make-client :policy effective)))
-                   (progn (connect) (when validate (validate-daemon connection))))
-               (render-result (execute connection inv :policy effective))))
-            0)
-        (usage-error (e) (format *error-output* "~A~&" e) 2)
-        (luna-error (e)
-          (let ((message (error-message e)))
-            (format *error-output* "~A~:[.~;~]~&" message (or (find #\Newline message)
-                                                               (uiop:string-suffix-p message "."))))
-          1)
-        (file-error () (format *error-output* "File error.~%") 1)
-        (sb-sys:interactive-interrupt () (format *error-output* "~%Keyboard Interrupted~%") 1)))))
+      (let ((inv (parse-cli argv :controllers (unless agent #'controllers)
+                                 :validate-files (not agent) :check-operation #'check-operation)))
+        (cond
+          ((result-p inv)
+           (render-result inv)
+           (when (equal (result-message inv) (getv *grammar* "help"))
+             (format t "~&~%Profile selectors (place first, before --policy):
+  --profile-file FILE   Read luna.sexp settings and use the configured default profile.
+  --profile NAME        Select a profile from FILE or ~~/.config/luna/luna.sexp.
+  Without either option, use native INI credentials. Profiles default to INI
+  and a write ceiling. Agent profiles are read-only and return JSON.
+  --policy can lower a profile's ceiling, never raise it.~%")))
+          ((null descriptor) (render-result (cli-prefix inv)))
+          (agent
+           (let ((report (agent-call (profile-socket profile) (profile-name profile)
+                                     (operation-path descriptor) (cli-agent-arguments descriptor inv))))
+             (write-line (encode-json report))
+             (unless (equal "ok" (getv report "status")) (return-from run-cli-command 1))))
+          (t
+           (unless client (log-invocation inv))
+           (if (member (operation-path descriptor) '(("access" "login") ("access" "logout")) :test #'equal)
+               ;; These operations manage local credentials without an existing connection.
+               (unless connection (setf connection (make-client :policy effective)))
+               (progn (connect) (when validate (validate-daemon connection))))
+           (render-result (execute connection inv :policy effective))))
+        0))))
+
+(defun run-cli (argv &key client (validate t))
+  "Run an argv list (excluding program name). Return exit status, never terminate the caller."
+  (handler-case
+      (multiple-value-bind (words profile) (cli-profile-options argv)
+        (run-cli-command words profile client validate))
+    (usage-error (e) (format *error-output* "~A~&" e) 2)
+    (luna-error (e)
+      (let ((message (error-message e)))
+        (format *error-output* "~A~:[.~;~]~&" message (or (find #\Newline message)
+                                                           (uiop:string-suffix-p message "."))))
+      1)
+    (file-error () (format *error-output* "File error.~%") 1)
+    (sb-sys:interactive-interrupt () (format *error-output* "~%Keyboard Interrupted~%") 1)))
 
 (defun main ()
   (restart-case

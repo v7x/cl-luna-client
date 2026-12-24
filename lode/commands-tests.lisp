@@ -4,6 +4,11 @@
   (let ((previous (settings)))
     (dolist (invalid '("(:mode :write :mode :admin)" "(:mode #.:read)" "(:mode :read) ()"
                        "(:profile :missing)" "(:profiles ((:native) (:native)))"
+                      "(:profiles ((:native :credential-source :unknown)))"
+                      "(:profiles ((:native :socket \"/tmp/test.sock\")))"
+                      "(:profiles ((:native) (:lab :credential-source :agent)))"
+                      "(:profiles ((:native) (:lab :credential-source :agent :socket \"/test\" :directory \"/ini/\")))"
+                      "(:profiles ((:native) (:lab :credential-source :agent :socket \"/test\" :policy :admin)))"
                        "(:profiles ((:native :password 1)))"
                        "(:profiles ((:native :inputs ((\"login\" \"../login\")))))"
                        "(:profiles ((:native :inputs ((\"x\" \"/tmp/x*\")))))"

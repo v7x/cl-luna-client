@@ -1,7 +1,5 @@
 (in-package #:luna-lode)
 
-(define-condition input-required (luna:usage-error) ())
-
 (defun input-kind (path key)
   (cond ((and (equal (first path) "user") (equal key "password")) :prompt)
         ((or (equal key "password")
