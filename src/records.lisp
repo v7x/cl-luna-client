@@ -144,7 +144,9 @@
     (append fields (when (member table '("node" "group") :test #'equal)
                      (mapcar #'record-mark fields)))))
 
-(defun record-show-rbac-p (&optional (files (list (personal-ini) (controller-ini))))
+(defun record-show-rbac-p (&optional (files (cons (personal-ini)
+                                                 (when *controller-directory*
+                                                   (list (controller-ini))))))
   (dolist (file files t)
     (let ((value (handler-case (getv (read-ini file) "DISPLAY" "SHOW_RBAC")
                    (error ()

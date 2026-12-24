@@ -10,6 +10,22 @@
           (string-right-trim "=" (luna::encode-base64
                                   (luna:encode-json (luna:obj "exp" (get-universal-time)))))))
 
+(defun test-named-node-views (profile)
+  ;; Keep the real profile bindings while supplying a synthetic daemon reply.
+  (let* ((data (luna::config-envelope "node" "n1" (luna:obj "name" "n1")))
+         (body (format nil "~a~%LUNA:200:{}" (luna:encode-json data)))
+         (luna::*http-runner*
+           (lambda (config)
+             (assert (search "/config/node" config))
+             (values (sb-ext:string-to-octets body) 0))))
+    (flet ((nodes (action args)
+             (let* ((op (luna:find-operation (list "node" action)))
+                    (reply (luna:decode-json (run-operation op profile args))))
+               (assert (equal "ok" (luna:getv reply "status")))
+               (luna:getv reply "result" "data"))))
+      (assert (equal "n1" (luna:getv (nodes "list" "{}") "n1" "name")))
+      (assert (equal "n1" (luna:getv (nodes "show" "{\"name\":\"n1\"}") "name"))))))
+
 (defun test-target-routing (directory)
   (let* ((luna::*personal-directory* (merge-pathnames "personal/" directory))
          (luna::*controller-directory* directory)
@@ -46,6 +62,7 @@
       (assert (every (lambda (config) (search "https://controller.invalid/" config)) calls))
       (assert (typep (access named "login" "fixture") 'luna:result))
       (assert (search "https://east.invalid/token" (first calls)))
+      (test-named-node-views named)
       (assert (not (probe-file (luna::personal-ini))))
       (luna::http-private-directory :create t)
       (luna::http-private-write (luna::personal-ini) (fixture-ini "personal.invalid"))
