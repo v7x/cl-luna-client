@@ -47,6 +47,8 @@ luna node list --csv name
 luna control power status 'node[001-003]'
 #+end_src
 
+*Luna passwords cannot contain a double quote (~"~).* Luna strips this character. Choose a password without it when creating or changing a Luna account. The client rejects such passwords locally at login, when reading API credentials, and when setting a user password.
+
 The login file =~/.luna/luna.ini= and its token =~/.luna/token= take priority over ~/trinity/local/luna/cli/config/luna.ini~ and its sibling ~token.txt~. Login saves a password in the compatible owner-only INI format. Use ~luna --policy admin access logout~ to remove both personal files. Set ~[DISPLAY] SHOW_RBAC = no~ to hide access columns on governed table views.
 
 ** Native HTTPS with a private CA
@@ -98,7 +100,7 @@ Save this JSON as ~/etc/luna-broker/alice.json~. Replace the UID and connection 
  }}
 #+end_src
 
-Use a DNS name or IPv4 address and optional port, without a path or trailing slash. Omit ~ca~ for system trust. Use lowercase profile names of 1 to 128 ASCII letters, digits, dots, underscores or hyphens. Reserve ~native~ and ~reset~. All broker profiles have a fixed read-only ceiling.
+Use a DNS name or a four-part decimal IPv4 address without leading zeros, with an optional port and no path or trailing slash. Omit ~ca~ for system trust. The broker checks CA file ownership and permissions at startup and at each unlock. Use lowercase profile names of 1 to 128 ASCII letters, digits, dots, underscores or hyphens. Reserve ~native~ and ~reset~. All broker profiles have a fixed read-only ceiling.
 
 ** Unlocking and locking
 
@@ -108,9 +110,13 @@ From a trusted terminal and clean environment as the service account, run:
 /usr/local/bin/luna-broker /etc/luna-broker/alice.json
 #+end_src
 
-At the ~broker>~ prompt, enter ~list~, then ~unlock lab~. Check the displayed account and endpoint before typing the password at the hidden prompt. Repeat for ~west~ as needed. Use ~lock lab~ to drop that session or ~quit~ to close the socket and end all sessions. After an unclean exit, check that the broker has stopped before removing a stale socket. Restart to change the trusted configuration. Each startup begins locked.
+At the ~broker>~ prompt, enter ~list~, then ~unlock lab~. Check the displayed account and endpoint before typing the password at the hidden prompt. Repeat for ~west~ as needed.
 
-The broker processes one request or terminal command at a time. If you enter ~lock lab~ during a request, the current exchange finishes or times out first. A pending terminal command takes priority over queued connections, so queued requests for ~lab~ are denied once the lock takes effect. Locking drops local access, not remote tokens already issued by Luna.
+*Use a Luna password without double quotes (~"~).* Luna strips double quotes. If you enter one, the broker rejects the password locally and leaves the profile locked, even if it was previously unlocked.
+
+Use ~lock lab~ to drop that session or ~quit~ to close the socket and end all sessions. A pending terminal command takes priority over queued connections and interrupts a client that is still sending its request. If an HTTP operation has started, the current exchange finishes or times out first. Queued requests for ~lab~ are denied once the lock takes effect. Locking drops local access, not remote tokens already issued by Luna.
+
+Restart to change the trusted configuration. Each startup begins locked. After an unclean exit, verify that the broker has stopped before removing a stale socket. If the terminal no longer echoes input, type ~stty sane~ and press Enter.
 
 The broker uses verified HTTPS and renews expiring JWTs on demand using each profile's in-memory password. After a 401, the next authorized request requires a new token. A 403 does not trigger renewal. There is no automatic replay.
 

@@ -294,10 +294,21 @@
   (unless (eq :native (authentication-settings api))
     (fail "Use the named Luna inventory client for this authentication mode")))
 
+(define-condition invalid-luna-password (usage-error) ()
+  (:default-initargs :message "Password rejected: Luna strips double quotes (\"). Use a password without them."))
+
+(defun check-luna-password (password)
+  (when (find #\" password) (error 'invalid-luna-password))
+  password)
+
+(defparameter *luna-password-prompt*
+  "Luna strips double quotes (\"). Do not include them. Password: ")
+
 (defun http-settings (api)
   (require-native-authentication api)
   (dolist (key '("USERNAME" "PASSWORD" "PROTOCOL" "ENDPOINT" "VERIFY_CERTIFICATE"))
     (unless (getv api key) (fail "~a is not found in API section" key)))
+  (check-luna-password (getv api "PASSWORD"))
   (let ((scheme (string-downcase (getv api "PROTOCOL")))
         (endpoint (string-right-trim "/" (getv api "ENDPOINT")))
         (verify (member (getv api "VERIFY_CERTIFICATE") '("yes" "true" "y") :test #'string-equal))
@@ -394,7 +405,7 @@
                          ((zerop (sb-posix:geteuid))
                           (fail "root already holds the controller account; give a username to log in as somebody else"))
                          (t (http-prompt "Username: "))))
-         (password (prompt-password "Password: "))
+         (password (check-luna-password (prompt-password *luna-password-prompt*)))
          ;; Select the CA and endpoint together. Never transfer a personal
          ;; trust setting to a controller discovered during a later login.
          (personal (getv ini "API"))

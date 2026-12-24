@@ -1,8 +1,8 @@
 (in-package #:luna-lode)
 
-(defun fixture-ini (endpoint &optional ca)
-  (format nil "[API]~%ENDPOINT=~a~%USERNAME=fixture~%PASSWORD=~%PROTOCOL=https~%VERIFY_CERTIFICATE=yes~%~@[CA_FILE=~a~%~]"
-          endpoint ca))
+(defun fixture-ini (endpoint &optional ca (password ""))
+  (format nil "[API]~%ENDPOINT=~a~%USERNAME=fixture~%PASSWORD=~a~%PROTOCOL=https~%VERIFY_CERTIFICATE=yes~%~@[CA_FILE=~a~%~]"
+          endpoint password ca))
 
 (defun fixture-token ()
   ;; A structurally valid cache hint for the stub. No signing key or live identity.
@@ -51,6 +51,13 @@
            (denied (function code)
              (assert (handler-case (progn (funcall function) nil)
                        (luna:daemon-error (e) (= code (luna:error-status e)))))))
+      (let* ((marker (symbol-name (gensym "FIXTURE-")))
+             (ini (fixture-ini "controller.invalid" nil (concatenate 'string marker "\"")))
+             (op (luna:find-operation '("access" "whoami"))))
+        (luna::http-private-write (luna::controller-ini) ini)
+        (let* ((text (run-operation op native "{}")) (reply (luna:decode-json text)))
+          (assert (equal "invalid" (luna:getv reply "status")))
+          (assert (not (search marker text)))))
       (luna::http-private-write (luna::controller-ini) (fixture-ini "controller.invalid"))
       (luna::http-private-write source (fixture-ini "east.invalid"))
       (assert (handler-case (progn (access native "login") nil) (luna:luna-error () t)))

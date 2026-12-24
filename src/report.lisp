@@ -53,6 +53,7 @@
                 (report status "Could not render the result. Do not repeat a mutation."))))
         (input-required (e) (report "input-required" (error-message e)))
         (policy-denial () (report "denied"))
+        (invalid-luna-password (e) (report "invalid" (error-message e)))
         (usage-error () (report (if succeeded "partial" "invalid")
                                 "Check the operation signature with help=true."))
         (daemon-error (e)

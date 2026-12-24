@@ -44,7 +44,7 @@
                               (sb-bsd-sockets:socket-connect client path)
                               (let ((peer (sb-bsd-sockets:socket-accept listener)))
                                 (assert (= uid (broker-peer-uid peer)))
-                                (serve-broker-peer peer (1+ uid) (obj))
+                                (serve-broker-peer peer (1+ uid) (obj) nil)
                                 (assert (zerop (nth-value 1 (sb-bsd-sockets:socket-receive client nil 1))))))
                          (sb-bsd-sockets:socket-close client)))))
              (assert (not (probe-file path)))

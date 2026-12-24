@@ -9,6 +9,7 @@ from pathlib import Path
 import secrets
 import select
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -45,6 +46,17 @@ def check_processes(broker):
             pass
     for path in paths:
         name = 'broker' if path == process else 'curl'
+        if name == 'curl':
+            try:
+                targets = {os.readlink(fd) for fd in (path / 'fd').iterdir()}
+                sockets = {f'socket:[{row.split()[6]}]' for row in Path('/proc/net/unix').read_text().splitlines()
+                           if row.endswith(' ' + str(broker.sock))}
+                if sockets & targets or any(t.startswith(('/dev/tty', '/dev/pts/')) for t in targets):
+                    broker.checked.add('INHERITED')
+                if sockets and targets:
+                    broker.checked.add('curl/fd')
+            except (PermissionError, FileNotFoundError):
+                pass
         for field in ('cmdline', 'environ'):
             try:
                 data = (path / field).read_bytes()
@@ -96,6 +108,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, version='fixture')
         if self.headers.get('x-access-tokens') != site.token:
             return self.reply(401, message=site.password)
+        if site.numeric_echo:
+            number = int(site.password)
+            if self.path == '/whoami':
+                return self.reply(200, user=site.name, admin=number)
+            node = dict(name='n1', switch=number) if self.path == '/config/node' else dict(
+                name='n1', interfaces=[dict(interface='eth0', mtu=number)])
+            return self.reply(200, config=dict(node=dict(n1=node)))
         if self.path in ('/config/node', '/config/node/n1'):
             return self.reply(200, config=dict(node=dict(n1=dict(name='n1', status='up'))))
         if self.path != '/whoami':
@@ -103,11 +122,13 @@ class Handler(BaseHTTPRequestHandler):
         if site.failure:
             return self.reply(site.failure, user=site.password, message=site.password, token=site.token)
         if site.pause_whoami:
-            started, resume = site.pause_whoami
+            started, resume, stopping = site.pause_whoami
             site.pause_whoami = None
             started.set()
             if not resume.wait(timeout=10):
                 return self.reply(500)
+            if stopping:
+                return  # The interrupted broker has closed the HTTP connection.
         self.reply(200, user=site.name, id=7, source='local', admin=False, usergroups={})
 
 
@@ -128,6 +149,7 @@ def cluster(home, name):
         site.calls, site.failure, site.ttl = [], None, 3600
         site.broker = None
         site.pause_whoami = None
+        site.numeric_echo = False
         thread = threading.Thread(target=site.serve_forever, daemon=True)
         thread.start()
         try:
@@ -197,7 +219,7 @@ class Broker:
         return result
 
     @contextmanager
-    def running(self, profiles, uid, *, eof=False):
+    def running(self, profiles, uid, *, eof=False, exit_code=None):
         config = self.home / 'config.json'
         config.write_text(json.dumps(dict(uid=uid, socket=str(self.sock), profiles=profiles)))
         config.chmod(0o644)
@@ -215,8 +237,11 @@ class Broker:
                 self.expect(b'broker> ')
                 assert self.sock.is_socket() and self.sock.stat().st_mode & 0o777 == 0o660
                 yield
-                os.write(self.tty, b'\x04' if eof else b'quit\n')
-                assert self.process.wait(timeout=10) == 0
+                if exit_code is None:
+                    os.write(self.tty, b'\x04' if eof else b'quit\n')
+                    exit_code = 0
+                assert self.process.wait(timeout=10) == exit_code
+                assert termios.tcgetattr(self.tty)[3] & termios.ECHO
                 tail = b''
                 while select.select([self.tty], [], [], 0)[0]:
                     tail += os.read(self.tty, 4096)
@@ -300,7 +325,8 @@ def prepare_ini(broker, site):
 
 def check_lock_priority(broker, lab):
     before = lab.calls[:]
-    started, resume = lab.pause_whoami = threading.Event(), threading.Event()
+    started, resume = threading.Event(), threading.Event()
+    lab.pause_whoami = started, resume, False
     with broker.pending(frame()) as current:
         assert started.wait(timeout=10), 'First request did not reach /whoami'
         with broker.pending(frame()) as queued:
@@ -312,6 +338,72 @@ def check_lock_priority(broker, lab):
             broker.expect(b'broker> ')
             assert read_status(queued) == 'denied'
     assert lab.calls == before + ['/whoami']
+
+
+def check_stalled_reads(broker, lab):
+    for data in (b'', frame()[:8], frame()):
+        broker.command('unlock lab', lab.password)
+        before = lab.calls[:]
+        with broker.pending(data, incomplete=True) as stalled, broker.pending(frame()) as queued:
+            time.sleep(0.2)  # Let the broker start waiting for data or EOF.
+            start = time.monotonic()
+            broker.command('lock lab')
+            assert time.monotonic() - start < 2, 'Lock waited for the peer deadline'
+            assert read_status(stalled) is None
+            assert read_status(queued) == 'denied'
+        assert lab.calls == before
+
+
+def check_unlock(broker, lab):
+    broker.command('unlock lab', lab.password)
+    before = lab.calls[:]
+    broker.command('unlock lab', marker() + '"' + marker())
+    assert broker.request(frame()) == 'denied'
+    ca = Path(lab.config['ca'])
+    ca.chmod(0o664)
+    try:
+        broker.command('unlock lab', lab.password)
+        assert broker.request(frame()) == 'denied'
+    finally:
+        ca.chmod(0o644)
+    assert lab.calls == before
+
+    original = lab.password
+    lab.password = str(10**12 + secrets.randbelow(10**12))
+    MARKERS.append(lab.password.encode())
+    try:
+        broker.command('unlock lab', lab.password)
+        broker.cli('lab', True)
+        lab.numeric_echo = True
+        for command in ('access whoami', 'node list', 'node show n1'):
+            broker.cli('lab', False, command)
+        assert lab.calls[-3:] == ['/whoami', '/config/node', '/config/node/n1']
+    finally:
+        lab.numeric_echo = False
+        lab.password = original
+
+
+def check_shutdown(broker, profiles, uid, lab):
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        for state in ('idle', 'prompt', 'http'):
+            with broker.running(profiles, uid, exit_code=128 + sig), ExitStack() as pending:
+                if state == 'prompt':
+                    os.write(broker.tty, b'unlock lab\n')
+                    broker.expect(b'Password: ')
+                    assert not termios.tcgetattr(broker.tty)[3] & termios.ECHO
+                elif state == 'http':
+                    broker.command('unlock lab', lab.password)
+                    started, resume = threading.Event(), threading.Event()
+                    lab.pause_whoami = started, resume, True
+                    pending.enter_context(broker.pending(frame()))
+                    pending.callback(resume.set)
+                    assert started.wait(timeout=10)
+                broker.process.send_signal(sig)
+                assert broker.process.wait(timeout=5) == 128 + sig, (sig, state)
+    with broker.running(profiles, uid, exit_code=0), broker.pending(b'', incomplete=True):
+        time.sleep(0.2)
+        os.write(broker.tty, b'quit\n')
+        assert broker.process.wait(timeout=2) == 0
 
 
 def exercise(broker, lab, west, ini, lode):
@@ -393,6 +485,8 @@ def exercise(broker, lab, west, ini, lode):
         check_lock_priority(broker, lab)
         broker.cli('lab', False)
         broker.cli('west', True)
+        check_stalled_reads(broker, lab)
+        check_unlock(broker, lab)
     broker.cli('lab', False)
     assert not ini.calls
     broker.cli('native', True)
@@ -405,6 +499,8 @@ def exercise(broker, lab, west, ini, lode):
             before = lab.calls[:]
             assert broker.request(frame()) in (None, 'denied')
             assert before == lab.calls
+    check_shutdown(broker, profiles, uid, lab)
+    assert 'INHERITED' not in broker.checked, 'Broker socket or terminal inherited by curl'
     assert 'LEAK' not in broker.checked, 'Credential marker in process arguments or environment'
     print('Inspected fixture /proc entries:', ', '.join(sorted(broker.checked)) or 'none accessible')
 

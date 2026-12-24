@@ -27,17 +27,17 @@
       (usage-error "Invalid Luna broker request"))
     (values profile operation args)))
 
-(defun wait-broker-socket (socket direction)
-  ;; Observe the enclosing deadline, without running unrelated event handlers.
+(defun wait-broker-socket (socket direction &optional serve-events)
+  ;; Only the foreground broker opts into terminal events during request reads.
   (unless (sb-sys:wait-until-fd-usable (sb-bsd-sockets:socket-file-descriptor socket)
-                                       direction nil nil)
+                                       direction nil serve-events)
     (error 'transport-error :message "Luna broker timeout")))
 
-(defun read-broker-frame (socket limit)
+(defun read-broker-frame (socket limit &optional serve-events)
   (let ((bytes (make-array 8192 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0))
         (chunk (make-array 8192 :element-type '(unsigned-byte 8))))
     (loop
-      (wait-broker-socket socket :input)
+      (wait-broker-socket socket :input serve-events)
       (multiple-value-bind (buffer count)
           (sb-bsd-sockets:socket-receive socket chunk nil :dontwait t)
         (unless buffer (fail "Luna broker read failed"))
@@ -69,9 +69,9 @@
      ((or error sb-ext:timeout) ()
        (error 'transport-error :message "Luna broker unavailable or invalid exchange"))))
 
-(defun read-broker-request (socket)
+(defun read-broker-request (socket &optional serve-events)
   (with-broker-io (5)
-    (validate-broker-request (read-broker-frame socket +broker-request-limit+))))
+    (validate-broker-request (read-broker-frame socket +broker-request-limit+ serve-events))))
 
 (defun write-broker-response (socket json-string)
   (with-broker-io (5)

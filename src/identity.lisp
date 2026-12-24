@@ -135,8 +135,8 @@
   ;; Keep the secret out of the original CLI invocation.
   (let ((args (copy-object (invocation-args inv) "password")))
     (when (option-p inv "password")
-      (let ((password (funcall prompt "Luna password: ")))
-        (unless (equal password (funcall prompt "Again: "))
+      (let ((password (check-luna-password (funcall prompt *luna-password-prompt*))))
+        (unless (equal password (check-luna-password (funcall prompt "Again: ")))
           (fail "ERROR :: the two passwords differ"))
         (setf (gethash "password" args) password)))
     (make-invocation :path (invocation-path inv) :args args)))

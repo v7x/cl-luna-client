@@ -45,6 +45,7 @@
   ;; Only configuration is read here. Handle transport errors separately once
   ;; a request may have reached the daemon.
   (handler-case (luna:http-client :policy (profile-policy profile))
+    (luna::invalid-luna-password (e) (error e))
     (luna:luna-error ()
       (error 'input-required :message "Configure verified HTTPS and local Luna credentials for this profile."))))
 

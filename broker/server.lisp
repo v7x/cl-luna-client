@@ -17,11 +17,10 @@
                      (hash-table-p target)
                      (subsetp (keys target) '("endpoint" "username" "ca") :test #'equal))
           (fail "Invalid broker profile"))
-        (when ca (trusted-broker-path ca))
         (check-broker-target (getv target "endpoint") (getv target "username") ca)))
     (values uid socket profiles)))
 
-(defun serve-broker-peer (peer uid clients)
+(defun serve-broker-peer (peer uid clients tty)
   ;; Nothing read from the socket can affect the peer check or manage sessions.
   (unwind-protect
        (handler-case
@@ -29,7 +28,14 @@
              (write-broker-response
               peer
               (handler-case
-                  (multiple-value-bind (name path args) (read-broker-request peer)
+                  ;; Drop an unfinished request on terminal input. Unwind the
+                  ;; deadline and close the peer before processing the command.
+                  (multiple-value-bind (name path args)
+                      (sb-sys:with-fd-handler (tty :input (lambda (fd)
+                                                            (declare (ignore fd))
+                                                            (return-from serve-broker-peer)))
+                        (read-broker-request peer t))
+                    (when (listen *terminal-io*) (return-from serve-broker-peer))
                     (let ((client (gethash name clients)))
                       (if client (broker-invoke client name path args) "{\"status\":\"denied\"}")))
                 (error () "{\"status\":\"invalid\"}"))))
@@ -47,6 +53,7 @@
           (setf (gethash name clients)
                 (unlock-client endpoint username (getv target "ca") (prompt-broker-password)))
           (write-line "Unlocked." *terminal-io*))
+      (invalid-luna-password (e) (write-line (error-message e) *terminal-io*))
       ;; Never print authentication conditions or HTTP responses.
       (error () (write-line "Unlock failed. Check login, network and TLS settings." *terminal-io*)))))
 
@@ -79,7 +86,7 @@
               (loop until ready do (sb-sys:serve-event)))))
         (if (eql ready fd)
             (let ((peer (sb-bsd-sockets:socket-accept listener)))
-              (when peer (serve-broker-peer peer uid clients)))
+              (when peer (serve-broker-peer peer uid clients tty)))
             (let ((line (read-line *terminal-io* nil)))
               (when (or (null line) (eq :quit (broker-command line profiles clients))) (return))
               (prompt)))))))
@@ -98,6 +105,12 @@
            (write-line "Usage: luna-broker /absolute/path/broker.json")
            (sb-ext:exit :code (if (equal args '("--help")) 0 2)))
           (t
+           ;; Use SBCL's unwinding exit so the existing termios and socket
+           ;; cleanups also run on hangup. Never unlink from a signal handler.
+           (dolist (signal (list sb-posix:sigint sb-posix:sigterm sb-posix:sighup))
+             (sb-sys:enable-interrupt signal (lambda (number info context)
+                                               (declare (ignore info context))
+                                               (sb-ext:exit :code (+ 128 number)))))
            (handler-case (start-broker (first args))
              (serious-condition ()
                (write-line "luna-broker stopped. Check service UID, protected config, socket directory and terminal."

@@ -97,6 +97,9 @@
     (assert (eq t (arg inv "password")))
     (assert (equal input (arg prepared "password")))
     (assert (equal "no" (arg prepared "enabled")))
+    (assert (handler-case
+                (progn (identity-user-invocation inv (constantly (concatenate 'string input "\""))) nil)
+              (invalid-luna-password () t)))
     (assert (handler-case (progn (identity-user-invocation inv #'identity) nil)
               (luna-error () t))))
   t)
