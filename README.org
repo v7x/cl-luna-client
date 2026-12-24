@@ -115,15 +115,34 @@ Use ~cl-luna-client/tests~ for the standalone tests. For older ASDF callers, run
 
 Use the ~luna~ Lode with Autolith 0.78.0 and 0.78.1. The CLI and Lode share the operation registry, argument handling and policy enforcement. The 21 family tools cover all 233 operation paths.
 
-** Local installation and rollback
+** Installation and rollback
 
-Place a clean checkout in =~/common-lisp/cl-luna-client/= and add the following to the global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=). Register the directory explicitly so ASDF can find ~cl-luna-client~ during verification.
+Autolith 0.78.0 requires ~cl-luna-client.asd~ to be discoverable before Lode verification. Clone the [[https://github.com/v7x/cl-luna-client][GitHub repository]] into Quicklisp's local projects directory so Autolith can find ~cl-luna-client~ during verification:
+
+#+begin_src sh
+git clone https://github.com/v7x/cl-luna-client.git "$HOME/quicklisp/local-projects/cl-luna-client"
+#+end_src
+
+Autolith also searches =~/common-lisp/=. It supplies the pinned libraries from its own installation and skips hidden directories such as ~.qlot/~. You only need the checkout for the Lode.
+
+In your global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=), declare the checkout as the Lode source. Replace any existing ~luna~ declaration. For the GitHub clone above:
 
 #+begin_src lisp
 (in-package :autolith)
-(let ((root (merge-pathnames "common-lisp/cl-luna-client/" (user-homedir-pathname))))
-  (pushnew root asdf:*central-registry* :test #'equal)
-  (declare-lode :system "luna" :source (list :file (namestring root))))
+(declare-lode :system "luna"
+              :source (list :file
+                            (namestring (merge-pathnames "quicklisp/local-projects/cl-luna-client/"
+                                                         (user-homedir-pathname)))))
+#+end_src
+
+For a local checkout in =~/common-lisp/cl-luna-client/=, use:
+
+#+begin_src lisp
+(in-package :autolith)
+(declare-lode :system "luna"
+              :source (list :file
+                            (namestring (merge-pathnames "common-lisp/cl-luna-client/"
+                                                         (user-homedir-pathname)))))
 #+end_src
 
 Restart Autolith, run ~lode.install~ with ~system~ set to ~"luna"~, then restart or run ~lode.activate~ for the same system. Inspect ~(lodes)~ and ~(lode.info :system "luna")~. After updating the source, use ~(lode.reload :system "luna")~.
