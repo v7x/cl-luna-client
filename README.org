@@ -81,7 +81,9 @@ For the separate [[file:../cl-credentials/luna/README.md][inventory adapter]], p
 
 * Luna broker
 
-Use ~luna-broker~ for read-only inventory from a CLI or Autolith process that should never receive the Luna password or bearer token. Run one foreground broker per authorized Unix user. Unlock several clusters in that session. Any process with that user's UID and socket access can use every unlocked profile, including a modified client. Use least-privileged Luna accounts.
+Use ~luna-broker~ to run the full Luna client suite without giving the CLI or Autolith your Luna login password or bearer token. Run one foreground broker per authorized Unix user. The client prepares each request locally. The broker attaches the session token and sends the request over verified HTTPS to the configured controller. Luna enforces the account's permissions.
+
+*Upgrade note:* Update the CLI, Lode and broker together. The socket protocol has changed. Unlike the old inventory-only broker, this version delegates the Luna account's full authority. Any process with the authorized UID and socket access can use every unlocked profile, including for writes, administration and reading sensitive records when Luna permits. For inventory only, use a read-only Luna account.
 
 ** Installation and trusted configuration
 
@@ -115,7 +117,7 @@ Save this JSON as ~/etc/luna-broker/alice.json~. Replace the UID and connection 
  }}
 #+end_src
 
-Use a DNS name or a four-part decimal IPv4 address without leading zeros, with an optional port and no path or trailing slash. Omit ~ca~ for system trust. The broker checks CA file ownership and permissions at startup and at each unlock. Use lowercase profile names of 1 to 128 ASCII letters, digits, dots, underscores or hyphens. Reserve ~native~ and ~reset~. All broker profiles have a fixed read-only ceiling.
+Use a DNS name or a four-part decimal IPv4 address without leading zeros, with an optional port and no path or trailing slash. Omit ~ca~ for system trust. The broker checks CA file ownership and permissions at startup and at each unlock. Use lowercase profile names of 1 to 128 ASCII letters, digits, dots, underscores or hyphens. Reserve ~native~ and ~reset~.
 
 ** Unlocking and locking
 
@@ -127,11 +129,20 @@ sudo -u luna-alice /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
   /usr/local/bin/luna-broker /etc/luna-broker/alice.json
 #+end_src
 
-At the ~broker>~ prompt, enter ~list~, then ~unlock lab~. Check the displayed account and endpoint before typing the password at the hidden prompt. Repeat for ~west~ as needed.
+At the ~broker>~ prompt, enter ~list~ to see profiles and time left. Unlock a profile for a fixed lifetime or omit the duration for indefinite access. Check the displayed account and endpoint before typing the password at the hidden prompt.
+
+| Command         | Lifetime         |
+|-----------------+------------------|
+| ~unlock lab 8h~  | Eight hours      |
+| ~unlock lab 30m~ | Thirty minutes   |
+| ~unlock lab 45s~ | Forty-five seconds |
+| ~unlock lab~     | Until locked or the broker exits |
+
+Use a positive whole number without leading zeros followed by ~s~, ~m~ or ~h~ (maximum 2147483647 seconds). Each profile's timer starts after successful login and includes time spent suspended. Requests and token renewals do not extend it. Unlock again at the terminal to start a new session. An invalid duration or failed login locks that profile.
 
 *Use a Luna password without double quotes (~"~).* Luna strips double quotes. If you enter one, the broker rejects the password locally and leaves the profile locked, even if it was previously unlocked.
 
-Use ~lock lab~ to drop that session or ~quit~ to close the socket and end all sessions. A pending terminal command takes priority over queued connections and interrupts a client that is still sending its request. If an HTTP operation has started, the current exchange finishes or times out first. Queued requests for ~lab~ are denied once the lock takes effect. Locking drops local access, not remote tokens already issued by Luna.
+Use ~lock lab~ to drop that session or ~quit~ to close the socket and end all sessions. A pending terminal command takes priority over queued connections and interrupts a client still sending its request. Locking or expiry prevents further requests, including follow-up polls. An in-flight HTTP exchange can finish. Jobs already submitted to Luna can continue and remote tokens already issued are not revoked.
 
 Restart to change the trusted configuration. Each startup begins locked. After an unclean exit, verify that the broker has stopped before removing a stale socket. If the terminal no longer echoes input, type ~stty sane~ and press Enter.
 
@@ -150,7 +161,7 @@ Use this form in =~/.config/luna/luna.sexp= for the CLI or in Autolith's ~luna.s
             (:office :credential-source :ini :directory "/home/alice/.config/luna/office/")))
 #+end_src
 
-Select exactly one source per profile. The default is ~:ini~, using the profile's files and token cache only. For ~:broker~, specify only the socket and optionally ~:policy :read~. The profile name identifies a broker-side target. An unavailable source, locked profile or authentication error never causes a switch to the other source.
+Select one source per profile. The default is ~:ini~, using the profile's files and token cache. For ~:broker~, specify the socket and a profile name matching the broker configuration. Optionally add ~:inputs~ for local operation inputs or ~:policy~ for a lower client ceiling. Use the broker terminal for session management instead of the INI commands ~access login~ and ~access logout~. A locked or unavailable source never triggers fallback.
 
 #+begin_src sh
 luna --profile lab access whoami
@@ -160,9 +171,9 @@ luna --profile-file /home/alice/.config/autolith/luna.sexp --profile lab node sh
 
 Put selectors before ~--policy~ and all other arguments. With just ~--profile-file FILE~, use its configured default. With neither selector, use the original native INI flow. Explicit INI profiles require verified HTTPS. For Autolith, reload settings and call e.g. ~luna.node {"operation":"list","profile":"lab"}~.
 
-Broker calls return JSON. Check ~status~ and ~result.data~. The CLI exits nonzero on failure. Only ~access whoami~, ~node list~ and ~node show NAME~ are enabled. Use one literal node name, without display flags, file inputs, ranges or scripts. Offline help describes the full catalog, not the permitted subset. The broker validates operations before HTTP, then limits results to identity and node/interface inventory fields. Other reads need separate review for sensitive content and side effects.
+Use the same CLI options and Lode arguments as with INI profiles. The client handles local files, approved inputs, rendering and output redaction. The broker forwards Luna response bodies without an inventory field allowlist. It discards HTTP headers and rejects direct echoes of its own login password or token. Treat direct socket replies as sensitive. After a lost reply, check the operation state before retrying, even for GET.
 
-For direct clients, send one UTF-8 JSON object such as ~{"profile":"lab","operation":"node show","args":{"name":"node001"}}~, LF and a write half-close. Read one LF-terminated JSON object to EOF. Requests and replies are limited to 64 KiB and 4 MiB including LF, with five seconds per I/O phase and a 30-second operation budget checked between requests.
+For direct clients, send one UTF-8 JSON object such as ~{"profile":"lab","method":"GET","path":"/config/node/node001","query":null,"body":null,"timeout":20}~, LF and a write half-close per connection. Use ~GET~ or ~POST~, an origin-relative path, optional query and body objects (use JSON null when absent), and a timeout of 1 to 180 seconds. Read one LF-terminated JSON object to EOF. Check ~status~ for transport outcome and ~http~ for the controller status. Requests and replies are limited to 8 MiB and 20 MiB including LF. The broker allows five seconds per socket I/O phase.
 
 * Lisp API
 
@@ -204,7 +215,7 @@ Use the ~luna~ Lode with Autolith 0.78.0 and 0.78.1. The CLI and Lode share the 
 
 ** Installation and rollback
 
-If you prefer to keep Luna passwords and bearer tokens off disk, we recommend installing the Lode from a local source checkout and using the [[*Luna broker][Luna broker]] for read-only inventory. The broker keeps credentials in memory and supports only ~access whoami~, ~node list~ and ~node show NAME~.
+If you prefer to keep Luna passwords and bearer tokens off disk, we recommend installing the Lode from a local source checkout and using the [[*Luna broker][Luna broker]]. Choose a Luna account with the permissions you want to delegate.
 
 Use the ~:file~ declaration below. Have an administrator [[*Installation and trusted configuration][install the broker]] from a trusted checkout of the same revision. Select [[*Selecting a credential source][a broker profile]] in ~luna.sexp~ and unlock it at the broker terminal instead of using ~access login~.
 
@@ -265,7 +276,7 @@ Omit ~CA_FILE~ when using the system trust store. Reload settings with ~(luna-re
 
 Inspect ~(luna-status)~. Select a conversation preference with ~(luna-profile :east)~ or ~(luna-mode :read)~. Omit the argument to inspect the value, or pass ~:reset~ to use the default. Children inherit a snapshot. Use ~(luna-reload)~ after editing settings. Invalid settings leave the previous configuration in effect.
 
-Mode expresses intent (default ~:read~). Set ~:policy~ on each connection to enforce a ceiling: ~:read~, ~:write~ (default) or ~:admin~. All profiles are selectable by name. Grant only the permissions appropriate for the AI agent across all configured profiles. Daemon permissions also apply.
+Mode expresses intent (default ~:read~). Set ~:policy~ to limit the client's operation classes: ~:read~, ~:write~ (INI default) or ~:admin~ (broker default). The ~:admin~ ceiling permits the client to request any class, not to grant privileges. All profiles are selectable by name. Client policy does not restrict other socket users. Set permissions on the Luna account.
 
 ** Family tools
 

@@ -268,7 +268,6 @@
     (assert (null calls))
     (let ((alpha (unlock-client a "a" nil password-a))
           (beta (unlock-client b "b" nil password-b)))
-      (assert (eq :read (client-policy alpha)))
       (request alpha :get "/whoami")
       (request beta :get "/whoami")
       (assert (equal calls '((:b :operation) (:a :operation) (:b :login) (:a :login))))

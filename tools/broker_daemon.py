@@ -93,6 +93,12 @@ class Handler(BaseHTTPRequestHandler):
         site = self.server
         site.calls.append(self.path)
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path == '/config/cloud/sample':
+            if self.headers.get('x-access-tokens') != site.token:
+                return self.reply(401)
+            if body['config']['cloud']['sample']['type'] != 'fixture':
+                return self.reply(400)
+            return self.reply(201 if site.name == 'lab' else 403)
         if self.path != '/token' or body != dict(username=site.name, password=site.password):
             return self.reply(401, message=site.password)
         site.expiry = int(time.time()) + site.ttl
@@ -108,6 +114,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, version='fixture')
         if self.headers.get('x-access-tokens') != site.token:
             return self.reply(401, message=site.password)
+        if self.path == '/config/cloud/sample/_delete':
+            return self.reply(204 if site.name == 'lab' else 403)
+        if self.path == '/fixture/extension?value=a%26b':
+            return self.reply(200, custom=True)
         if site.numeric_echo:
             number = int(site.password)
             if self.path == '/whoami':
@@ -262,10 +272,10 @@ class Broker:
             if profile == 'native':
                 assert b'iniuser' in result.stdout
                 return
-            data = json.loads(result.stdout)['result']['data']
             if command == 'access whoami':
-                assert data['user'] == profile
-            return data
+                assert profile.encode() in result.stdout
+            elif '--raw' in command:
+                return json.loads(result.stdout)
 
     @contextmanager
     def pending(self, data, denied=False, incomplete=False):
@@ -291,7 +301,7 @@ def read_status(conn):
     try:
         while chunk := conn.recv(4096):
             result += chunk
-            assert len(result) <= 4194304
+            assert len(result) <= 20 * 1024 * 1024
     except ConnectionResetError:
         pass
     check_output(result)
@@ -302,7 +312,7 @@ def read_status(conn):
 
 
 def frame(**changes):
-    request = dict(profile='lab', operation='access whoami', args={})
+    request = dict(profile='lab', method='GET', path='/whoami', query=None, body=None, timeout=20)
     return json.dumps(request | changes).encode() + b'\n'
 
 
@@ -431,12 +441,10 @@ def exercise(broker, lab, west, ini, lode):
         listing = broker.command('list')
         assert b'lab' in listing and b'west' in listing
         before = lab.calls[:], west.calls[:]
-        for data in (b'not json\n', b'x' * 65537, frame()[:-1], frame() * 2,
-                     frame(profile='missing'), frame(operation='access logout'),
-                     frame(operation='access login'), frame(operation='cloud remove', args={'name': 'x'}),
-                     frame(args={'file': str(broker.exe)}), frame(endpoint=west.config['endpoint']),
-                     frame(operation='node show', args={'name': '../token'}),
-                     frame(policy='admin'), frame(operation='../token')):
+        for data in (b'not json\n', frame()[:-1], frame() * 2, frame(profile='missing'),
+                     frame(headers={'x-access-tokens': 'override'}), frame(endpoint=west.config['endpoint']),
+                     frame(path='//another.host'), frame(path='/config/../token'), frame(timeout=181),
+                     frame(policy='admin'), frame(operation='access login')):
             assert broker.request(data) in (None, 'invalid', 'denied')
         # A valid JSON request without EOF must time out before dispatch.
         assert broker.request(frame(), incomplete=True) in (None, 'invalid')
@@ -458,8 +466,16 @@ def exercise(broker, lab, west, ini, lode):
             broker.cli('lab', True)
         assert lab.calls[4:] == ['/whoami', '/token', '/whoami', '/whoami', '/whoami']
         assert west.calls == ['/token', '/token', '/whoami', '/whoami', '/whoami']
-        assert broker.cli('lab', True, 'node list')['n1']['name'] == 'n1'
-        assert broker.cli('lab', True, 'node show n1')['name'] == 'n1'
+        assert broker.cli('lab', True, 'node list --raw')['n1']['name'] == 'n1'
+        assert broker.cli('lab', True, 'node show n1 --raw')['name'] == 'n1'
+        # Both accounts reach the same routes. Only the controller grants the writes.
+        for site in (lab, west):
+            before = len(site.calls)
+            broker.cli(site.name, site is lab, 'cloud add sample --type fixture')
+            broker.cli(site.name, site is lab, 'cloud remove sample')
+            assert site.calls[before:] == ['/config/cloud/sample'] * 2 + ['/config/cloud/sample/_delete']
+        assert broker.request(frame(path='/fixture/extension', query={'value': 'a&b'})) == 'ok'
+        assert lab.calls[-1] == '/fixture/extension?value=a%26b'
         if lode:
             with tempfile.TemporaryDirectory() as home:
                 result = subprocess.run(lode, env=dict(broker.env, HOME=home, TMPDIR=home,
@@ -467,8 +483,9 @@ def exercise(broker, lab, west, ini, lode):
                                         capture_output=True, stdin=subprocess.DEVNULL, timeout=90)
                 check_output(result.stdout + result.stderr)
                 result.check_returncode()
-            assert lab.calls[-2:] == ['/whoami', '/config/node/n1']
-            assert west.calls[-1:] == ['/whoami']
+            writes = ['/whoami', '/config/cloud/sample', '/config/cloud/sample']
+            assert lab.calls[-4:] == writes + ['/config/node/n1']
+            assert west.calls[-3:] == writes
             print('Lode tool calls passed against both unlocked profiles and one locked profile')
         # Refuse HTTP success responses that echo secrets into ordinary fields.
         lab.failure = 200
@@ -484,6 +501,16 @@ def exercise(broker, lab, west, ini, lode):
         ini.calls.clear()
         check_lock_priority(broker, lab)
         broker.cli('lab', False)
+        broker.cli('west', True)
+        broker.command('unlock lab 3s', lab.password)
+        assert b'lab unlocked (' in broker.command('list')
+        # A request partway through the session must not reset its lifetime.
+        time.sleep(1.5)
+        assert broker.request(frame()) == 'ok'
+        before = lab.calls[:]
+        time.sleep(1.7)
+        assert broker.request(frame()) == 'denied'
+        assert lab.calls == before
         broker.cli('west', True)
         check_stalled_reads(broker, lab)
         check_unlock(broker, lab)

@@ -1,6 +1,6 @@
 (in-package #:luna)
 
-;; Signalled only for approved local inputs in INI mode.
+;; Signalled for missing or invalid operator-approved local inputs.
 (define-condition input-required (usage-error) ())
 
 (defun operation-name (operation)

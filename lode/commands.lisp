@@ -63,10 +63,10 @@
     (let ((target (lookup-profile profile config)))
       (format nil "Luna: profile=~A mode=~(~A~) (intent), ~A."
               profile mode
-              (cond ((null target) "profile unavailable, reselect before execution")
-                    ((eq :broker (profile-credential-source target))
-                     "policy=read via broker (access whoami, node list, node show NAME only)")
-                    (t (format nil "policy=~(~A~)" (profile-policy target))))))))
+              (if target
+                  (format nil "policy=~(~A~)~:[~; via broker (use the terminal to unlock or lock)~]"
+                          (profile-policy target) (eq :broker (profile-credential-source target)))
+                  "profile unavailable, reselect before execution")))))
 
 (defun luna-context (request)
   (let ((intent (current-intent (host :request-context-conversation request))))

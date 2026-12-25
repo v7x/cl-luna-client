@@ -65,16 +65,11 @@
                (call-with-inputs profile inv (lambda (ready) (luna:execute client ready)))))))
 
 (defun run-operation (op profile args)
-  (ecase (profile-credential-source profile)
-    (:ini
-     (luna::operation-report op (lambda () (invoke op profile args))
-                             :profile (profile-name profile) :seconds *operation-seconds*))
-    (:broker
-     ;; No target creation, input expansion, or discovery on this path.
-     (let ((input (handler-case (luna::structured-input args)
-                    (luna:usage-error () (luna::usage-error "Expected a JSON object.")))))
-       (luna:encode-json (luna::broker-call (profile-socket profile) (profile-name profile)
-                                           (luna:operation-path op) input))))))
+  (if (and (eq :broker (profile-credential-source profile))
+           (member (luna:operation-path op) '(("access" "login") ("access" "logout")) :test #'equal))
+      (luna:encode-json (luna:obj "status" "denied" "detail" "Use the broker terminal to unlock or lock."))
+      (luna::operation-report op (lambda () (invoke op profile args))
+                              :profile (profile-name profile) :seconds *operation-seconds*)))
 
 (defun dispatch (family arguments)
   (handler-case
@@ -93,7 +88,6 @@
           (run-operation op target args)))
     (luna:policy-denial (e) (luna:encode-json (luna:obj "status" "denied" "detail" (luna:error-message e))))
     (luna:usage-error (e) (luna:encode-json (luna:obj "status" "invalid" "detail" (luna:error-message e))))
-    (luna:transport-error () (luna:encode-json (luna:obj "status" "failed" "detail" "Luna broker unavailable or invalid response.")))
     (error () "{\"status\":\"unknown\",\"detail\":\"Check operation state before retrying.\"}")))
 
 (defmacro define-family-tools ()
@@ -106,7 +100,7 @@
                 ,(format nil "luna.~A help=true" family)
                 :parameters ((operation :string "Subcommand path, e.g. list or dns list.")
                              (help :boolean "Show family operations or one signature offline.")
-                             (profile :string "Required. Use the named connection in Luna context. Broker profiles support approved read operations only.")
+                             (profile :string "Required. Use the named connection in Luna context. Login and logout require an INI profile.")
                              (args :string "JSON object string, default {}. Use help for local input references. Never send secrets or local paths."))
                 (arguments) (dispatch ,family arguments)))))
 

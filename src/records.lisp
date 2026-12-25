@@ -158,9 +158,13 @@
                       (t (warn-user "WARNING :: Invalid [DISPLAY] SHOW_RBAC in ~a; using yes." file)
                          t)))))))
 
+(defvar *read-display-preferences* t
+  "Bind to NIL to render without consulting local Luna INI files.")
+
 (defun record-visible (table fields)
   ;; Filter before attaching the '*' override markers or computing any rows.
-  (if (and (member table *record-governed* :test #'equal) (not (record-show-rbac-p)))
+  (if (and *read-display-preferences* (member table *record-governed* :test #'equal)
+           (not (record-show-rbac-p)))
       (remove-if (lambda (field) (member field *record-access* :test #'equal)) fields)
       fields))
 

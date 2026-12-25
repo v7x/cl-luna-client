@@ -67,19 +67,11 @@
                 (or (lookup-profile (or name (settings-profile config)) config)
                     (usage-error "Unknown Luna profile")))))))
 
-(defun cli-broker-arguments (descriptor inv)
-  ;; Select only structured destinations. Let the broker reapply defaults and
-  ;; derive selectors itself. For zero-argument flags true means "supplied".
-  (let ((args (obj)))
-    (dolist (action (structured-arguments descriptor) args)
-      (let* ((dest (getv action "dest")) (value (arg inv dest)))
-        (unless (or (null value) (eq value :null) (equal value (getv action "default")))
-          (setf (gethash dest args) (if (eql 0 (getv action "nargs")) t value)))))))
-
 (defun run-cli-command (argv profile client validate)
   (when (and client profile) (usage-error "Cannot combine a supplied client and a profile"))
   (let* ((*diagnostic-level* nil) (connection client) effective descriptor
          (broker (and profile (eq :broker (profile-credential-source profile))))
+         (*read-display-preferences* (and (not broker) *read-display-preferences*))
          (directory (and profile (profile-directory profile)))
          (*strict-http* (or *strict-http* (not (null profile))))
          (*personal-directory* (or directory *personal-directory*))
@@ -90,12 +82,14 @@
                      descriptor (unless (cli-prefix-children path)
                                   (authorize-operation path effective))))
              (connect ()
-               (or connection (setf connection (http-client :policy effective :progress #'cli-progress))))
+               (or connection
+                   (setf connection (if broker
+                                       (broker-client profile :progress #'cli-progress)
+                                       (http-client :policy effective :progress #'cli-progress)))))
              (controllers ()
                (handler-case (controller-names (connect))
                  (luna-error (e) (when (eql 500 (error-status e)) (error e)) nil))))
-      (let ((inv (parse-cli argv :controllers (unless broker #'controllers)
-                                 :validate-files (not broker) :check-operation #'check-operation)))
+      (let ((inv (parse-cli argv :controllers #'controllers :check-operation #'check-operation)))
         (cond
           ((result-p inv)
            (render-result inv)
@@ -103,21 +97,20 @@
              (format t "~&~%Profile selectors (place first, before --policy):
   --profile-file FILE   Read luna.sexp settings and use the configured default profile.
   --profile NAME        Select a profile from FILE or ~~/.config/luna/luna.sexp.
-  Without either option, use native INI credentials. Profiles default to INI
-  and a write ceiling. Broker profiles are read-only and return JSON.
+  Without either option, use native INI credentials. INI profiles default to
+  write. Broker profiles default to admin. Luna enforces permissions.
   --policy can lower a profile's ceiling, never raise it.~%")))
           ((null descriptor) (render-result (cli-prefix inv)))
-          (broker
-           (let ((report (broker-call (profile-socket profile) (profile-name profile)
-                                     (operation-path descriptor) (cli-broker-arguments descriptor inv))))
-             (write-line (encode-json report))
-             (unless (equal "ok" (getv report "status")) (return-from run-cli-command 1))))
           (t
            (unless client (log-invocation inv))
            (if (member (operation-path descriptor) '(("access" "login") ("access" "logout")) :test #'equal)
-               ;; These operations manage local credentials without an existing connection.
-               (unless connection (setf connection (make-client :policy effective)))
-               (progn (connect) (when validate (validate-daemon connection))))
+               (progn
+                 (when broker (fail "Use the broker terminal to unlock or lock a profile"))
+                 ;; These operations manage local credentials without an existing connection.
+                 (unless connection (setf connection (make-client :policy effective))))
+               (progn
+                 (connect)
+                 (when (and validate (not broker)) (validate-daemon connection))))
            (render-result (execute connection inv :policy effective))))
         0))))
 

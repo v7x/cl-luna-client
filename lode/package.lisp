@@ -4,6 +4,6 @@
                 #:settings-error #:public-name #:lookup-profile #:load-settings #:parse-settings
                 #:settings-profile #:settings-profiles #:settings-mode
                 #:make-profile #:profile-name #:profile-policy #:profile-inputs #:profile-directory
-                #:profile-credential-source #:profile-socket
+                #:profile-credential-source
                 #:input-required #:operation-info #:operation-name)
   (:export #:activate #:conversation-settings #:set-conversation-settings))

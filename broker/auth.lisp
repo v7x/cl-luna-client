@@ -74,7 +74,7 @@
     response))
 
 (defun unlock-client (endpoint username ca-file password)
-  "Authenticate once and return an isolated, read-only client for serial use."
+  "Authenticate once. The controller authorizes requests as this Luna account."
   (check-broker-target endpoint username ca-file)
   (unless (and (stringp password) (plusp (length password))) (fail "Password required"))
   (let ((api (obj "PROTOCOL" "https" "VERIFY_CERTIFICATE" "yes" "ENDPOINT" (subseq endpoint 8)
@@ -89,8 +89,11 @@
                  (setf token new expiry exp)))
              (send (request)
                (let ((*strict-http* t) (*isolated-curl* t))
+                 (unless (broker-session-active-p) (http-fail "Broker session interrupted"))
                  (unless (and token (> expiry (get-universal-time))) (renew))
                  (check-operation-deadline)
+                 ;; Authentication itself may have crossed the session deadline.
+                 (unless (broker-session-active-p) (http-fail "Broker session interrupted"))
                  (handler-case
                      (check-broker-response (http-api-exchange api request token) password token)
                    (daemon-error (e)
@@ -98,4 +101,4 @@
                      (when (eql 401 (error-status e)) (setf token nil))
                      (error e))))))
       (renew)
-      (make-client :transport #'send :policy :read))))
+      (make-client :transport #'send :policy :admin))))

@@ -8,7 +8,7 @@
                       "(:profiles ((:native :socket \"/tmp/test.sock\")))"
                       "(:profiles ((:native) (:lab :credential-source :broker)))"
                       "(:profiles ((:native) (:lab :credential-source :broker :socket \"/test\" :directory \"/ini/\")))"
-                      "(:profiles ((:native) (:lab :credential-source :broker :socket \"/test\" :policy :admin)))"
+                       "(:profiles ((:native) (:lab :credential-source :broker :socket \"/test\" :inputs ((\"login\" \"/login\")))))"
                        "(:profiles ((:native :password 1)))"
                        "(:profiles ((:native :inputs ((\"login\" \"../login\")))))"
                        "(:profiles ((:native :inputs ((\"x\" \"/tmp/x*\")))))"

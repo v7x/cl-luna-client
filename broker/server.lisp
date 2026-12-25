@@ -20,7 +20,38 @@
         (check-broker-target (getv target "endpoint") (getv target "username") ca)))
     (values uid socket profiles)))
 
-(defun serve-broker-peer (peer uid clients tty)
+(defun broker-duration (text)
+  "Parse a positive decimal count with one unit, bounded before integer conversion."
+  (when (<= 2 (length text) 11)
+    (let* ((end (1- (length text)))
+           (scale (case (char text end) (#\s 1) (#\m 60) (#\h 3600))))
+      (when (and scale (char/= #\0 (char text 0))
+                 (loop for i below end always (char<= #\0 (char text i) #\9)))
+        (let ((seconds (* scale (parse-integer text :end end))))
+          (when (<= seconds 2147483647) seconds))))))
+
+(defun expire-broker-sessions (sessions &optional (now (broker-boot-seconds)))
+  "Drop expired sessions and return an idle wait in seconds, or NIL to wait indefinitely."
+  (let (wait)
+    (maphash (lambda (name session)
+               (let ((deadline (broker-session-deadline session)))
+                 (when deadline
+                   (if (<= deadline now)
+                       (remhash name sessions)
+                       ;; Relative waits may pause during suspend. Recheck after resume.
+                       (setf wait (min (or wait 1) (- deadline now)))))))
+             sessions)
+    wait))
+
+(defun broker-dispatch (sessions name request)
+  ;; Recheck after reading the entire frame, even if the peer connected before expiry.
+  (expire-broker-sessions sessions)
+  (let ((*broker-session* (gethash name sessions)))
+    (if (and *broker-session* (broker-session-active-p))
+        (broker-invoke (broker-session-client *broker-session*) request)
+        "{\"status\":\"denied\"}")))
+
+(defun serve-broker-peer (peer uid sessions tty)
   ;; Nothing read from the socket can affect the peer check or manage sessions.
   (unwind-protect
        (handler-case
@@ -30,65 +61,81 @@
               (handler-case
                   ;; Drop an unfinished request on terminal input. Unwind the
                   ;; deadline and close the peer before processing the command.
-                  (multiple-value-bind (name path args)
+                  (multiple-value-bind (name request)
                       (sb-sys:with-fd-handler (tty :input (lambda (fd)
                                                             (declare (ignore fd))
                                                             (return-from serve-broker-peer)))
                         (read-broker-request peer t))
                     (when (listen *terminal-io*) (return-from serve-broker-peer))
-                    (let ((client (gethash name clients)))
-                      (if client (broker-invoke client name path args) "{\"status\":\"denied\"}")))
+                    (broker-dispatch sessions name request))
                 (error () "{\"status\":\"invalid\"}"))))
          ;; A broken connection or timeout must not end the session.
          ((or error sb-ext:timeout) () nil))
     (sb-bsd-sockets:socket-close peer)))
 
-(defun broker-unlock (name target clients)
+(defun broker-unlock (name target sessions duration)
   ;; Invalidate an earlier login even if reauthentication fails.
-  (remhash name clients)
+  (remhash name sessions)
   (let ((endpoint (getv target "endpoint")) (username (getv target "username")))
     (format *terminal-io* "~&~A: ~A at ~A~%" name username endpoint)
+    (write-line "Warning: every process with socket access under the authorized UID" *terminal-io*)
+    (write-line "can use this Luna account's full permissions." *terminal-io*)
+    (if duration
+        (format *terminal-io* "Session lifetime: ~D second~:P.~%" duration)
+        (write-line "Session lifetime: indefinite." *terminal-io*))
     (handler-case
-        (progn
-          (setf (gethash name clients)
-                (unlock-client endpoint username (getv target "ca") (prompt-broker-password)))
+        (let* ((client (unlock-client endpoint username (getv target "ca") (prompt-broker-password)))
+               (deadline (and duration (+ (broker-boot-seconds) duration))))
+          (setf (gethash name sessions) (make-broker-session :client client :deadline deadline))
           (write-line "Unlocked." *terminal-io*))
       (invalid-luna-password (e) (write-line (error-message e) *terminal-io*))
       ;; Never print authentication conditions or HTTP responses.
       (error () (write-line "Unlock failed. Check login, network and TLS settings." *terminal-io*)))))
 
-(defun broker-command (line profiles clients)
+(defparameter *broker-commands* "Commands: list, unlock NAME [8h|30m|45s], lock NAME, quit")
+
+(defun broker-command (line profiles sessions)
   (let* ((parts (split #\Space (string-trim '(#\Space #\Tab) line)))
-         (name (second parts)) (target (and (= 2 (length parts)) (gethash name profiles))))
+         (name (second parts)) (target (and name (gethash name profiles))))
     (cond ((equal parts '("quit")) :quit)
           ((equal parts '("list"))
-           (dolist (key (sort (keys profiles) #'string<))
-             (format *terminal-io* "~A ~:[locked~;unlocked~]~%" key (gethash key clients))))
-          ((and target (equal (first parts) "lock"))
-           (remhash name clients)
+           (let ((now (broker-boot-seconds)))
+             (expire-broker-sessions sessions now)
+             (dolist (key (sort (keys profiles) #'string<))
+               (let* ((session (gethash key sessions))
+                      (deadline (and session (broker-session-deadline session))))
+                 (format *terminal-io* "~A ~:[locked~;unlocked~]~@[ (~Ds left)~]~%"
+                         key session (and deadline (ceiling (- deadline now))))))))
+          ((and target (= 2 (length parts)) (equal (first parts) "lock"))
+           (remhash name sessions)
            (write-line "Locked." *terminal-io*))
-          ((and target (equal (first parts) "unlock")) (broker-unlock name target clients))
-          (t (write-line "Commands: list, unlock NAME, lock NAME, quit" *terminal-io*)))))
+          ((and target (equal (first parts) "unlock"))
+           (let ((duration (and (= 3 (length parts)) (broker-duration (third parts)))))
+             (if (or (= 2 (length parts)) duration)
+                 (broker-unlock name target sessions duration)
+                 (progn (remhash name sessions)
+                        (write-line "Invalid duration. Profile locked." *terminal-io*)))))
+          (t (write-line *broker-commands* *terminal-io*)))))
 
 (defun broker-loop (listener uid profiles)
   ;; One serial event loop. Register handlers only while waiting, never during
   ;; a terminal prompt or HTTP request, where nested dispatch would be unsafe.
-  (let ((clients (obj)) (tty (sb-sys:fd-stream-fd *terminal-io*))
+  (let ((sessions (obj)) (tty (sb-sys:fd-stream-fd *terminal-io*))
         (fd (sb-bsd-sockets:socket-file-descriptor listener)))
     (labels ((prompt () (write-string "broker> " *terminal-io*) (finish-output *terminal-io*)))
-      (write-line "All profiles locked. Commands: list, unlock NAME, lock NAME, quit" *terminal-io*)
+      (format *terminal-io* "All profiles locked. ~A~%" *broker-commands*)
       (prompt)
       (loop with ready do
         (setf ready nil)
         (unless (listen *terminal-io*)
           (sb-sys:with-fd-handler (tty :input (lambda (n) (setf ready n)))
             (sb-sys:with-fd-handler (fd :input (lambda (n) (unless ready (setf ready n))))
-              (loop until ready do (sb-sys:serve-event)))))
+              (loop until ready do (sb-sys:serve-event (expire-broker-sessions sessions))))))
         (if (eql ready fd)
             (let ((peer (sb-bsd-sockets:socket-accept listener)))
-              (when peer (serve-broker-peer peer uid clients tty)))
+              (when peer (serve-broker-peer peer uid sessions tty)))
             (let ((line (read-line *terminal-io* nil)))
-              (when (or (null line) (eq :quit (broker-command line profiles clients))) (return))
+              (when (or (null line) (eq :quit (broker-command line profiles sessions))) (return))
               (prompt)))))))
 
 (defun start-broker (file)

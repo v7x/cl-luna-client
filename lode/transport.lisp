@@ -51,6 +51,9 @@
 
 (defun call-with-target (profile invocation function)
   "Run one authorized operation with a strictly verified, profile-local client."
+  (when (eq :broker (profile-credential-source profile))
+    (let ((luna::*read-display-preferences* nil))
+      (return-from call-with-target (funcall function (luna::broker-client profile)))))
   (let* ((directory (profile-directory profile))
          (luna::*strict-http* t)
          (luna::*personal-directory* (if directory (uiop:ensure-directory-pathname directory)

@@ -11,8 +11,8 @@
                              (:file "mounts") (:file "records") (:file "crud") (:file "jobs")
                              (:file "identity") (:file "secrets") (:file "hardware")
                              (:file "nodes") (:file "images") (:file "network")
-                            (:file "grammar") (:file "broker-client")
-                            (:file "profiles") (:file "report"))))
+                             (:file "grammar") (:file "profiles")
+                             (:file "broker-client") (:file "report"))))
   :in-order-to ((asdf:test-op (asdf:test-op "cl-luna-client/tests"))))
 
 (asdf:defsystem "cl-luna-client/cli"

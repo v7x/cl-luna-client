@@ -4,6 +4,28 @@
 #-(and linux (or x86-64 arm64))
 (error "luna-broker requires x86-64 or arm64 Linux")
 
+(sb-alien:define-alien-type broker-timespec
+    (sb-alien:struct timespec (seconds sb-alien:long) (nanoseconds sb-alien:long)))
+(sb-alien:define-alien-routine ("clock_gettime" broker-clock-gettime) sb-alien:int
+  (clock-id sb-alien:int) (time (* broker-timespec)))
+
+(defun broker-boot-seconds ()
+  ;; CLOCK_BOOTTIME counts suspend time and ignores wall clock changes.
+  (sb-alien:with-alien ((time broker-timespec))
+    (unless (zerop (broker-clock-gettime 7 (sb-alien:addr time)))
+      (fail "Cannot read broker session clock"))
+    (+ (sb-alien:slot time 'seconds) (/ (sb-alien:slot time 'nanoseconds) 1000000000))))
+
+(defstruct broker-session client deadline)
+(defvar *broker-session* nil)
+
+(defun broker-session-active-p ()
+  ;; Only socket dispatch binds a session. Login and direct calls are independent.
+  (or (null *broker-session*)
+      (and (not (listen *terminal-io*))
+           (let ((deadline (broker-session-deadline *broker-session*)))
+             (or (null deadline) (< (broker-boot-seconds) deadline))))))
+
 (sb-alien:define-alien-type broker-ucred
     (sb-alien:struct ucred (pid sb-alien:int) (uid sb-alien:unsigned-int)
                            (gid sb-alien:unsigned-int)))

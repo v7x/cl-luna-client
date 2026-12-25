@@ -61,11 +61,14 @@
     (check-options options '(:credential-source :policy :inputs :directory :socket))
     (case (getf options :credential-source :ini)
       (:broker
-       (check-options options '(:credential-source :policy :socket))
-       (when (or native (not (eq :read (getf options :policy :read))))
-         (settings-error "Use a named, read-only Luna broker profile."))
-       (make-profile :name name :policy :read :credential-source :broker
-                     :socket (checked-local-path (getf options :socket))))
+       (check-options options '(:credential-source :policy :socket :inputs))
+       (let ((inputs (parse-inputs (getf options :inputs))))
+         (when (or native (assoc "login" inputs :test #'equal))
+           (settings-error "Use a named broker profile without a login file."))
+         ;; The client can opt into a lower ceiling. The controller enforces permissions.
+         (make-profile :name name :credential-source :broker :inputs inputs
+                       :policy (validate-policy (getf options :policy :admin))
+                       :socket (checked-local-path (getf options :socket)))))
       (:ini
        (check-options options (if native '(:credential-source :policy :inputs)
                                   '(:credential-source :directory :policy :inputs)))
