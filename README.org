@@ -1,59 +1,75 @@
 #+title: cl-luna-client
 
-A Common Lisp client for Luna 2, the provisioning and cluster management system used by [[https://github.com/clustervision/trinityX][TrinityX]], tested on SBCL. The library talks to the [[https://github.com/clustervision/luna2-daemon][Luna 2 daemon]] over HTTP/TLS and provides the ~luna~ command-line client with grammar-compatible parsing, completion, operation policy and redacted output. It covers the 21 CLI families and 233 operation paths from the supplied [[https://github.com/clustervision/luna2-cli][Luna 2 CLI 2.2]] reference. The ASDF system depends on ~sb-posix~ and ~sb-bsd-sockets~.
+Use cl-luna-client to inspect and manage a cluster through the [[https://github.com/clustervision/luna2-daemon][Luna 2 daemon]]. Luna provisions and manages compute nodes in [[https://github.com/clustervision/trinityX][TrinityX]]. You can list nodes, inspect their configuration, manage OS images and control power. You need an existing Luna controller for live requests.
 
-* License
+Choose one interface:
 
-This project is licensed under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See [[file:LICENSE.txt][LICENSE.txt]].
+- *Command line*: follow Standalone installation and Command line for interactive use or shell scripts.
+- *Common Lisp*: get the source under Standalone installation, then skip the executable build and go to Common Lisp.
+- *[[https://github.com/lambda-symbolics/autolith][Autolith]]*: skip standalone installation. Follow Autolith Lode to add Luna tools to the agent.
 
-It is based on the Luna 2 CLI by ClusterVision Solutions b.v. (2025, 2026), including adapted command descriptions, field layouts and behavior.
+The optional Luna broker is for administrators who want to delegate an account to the CLI or Lode without handing over its password or token. Skip the broker section if you use Luna credentials directly.
 
-* A note on Luna 2 version support
+* Version support
 
-This client was built against the Luna 2 CLI and daemon sources used by TrinityX. The supplied reference trees under =luna-src/= are pinned at Luna 2 CLI 2.2 (~555926c~) and Luna 2 daemon 2.2 (~9e980abb~). The grammar, operation paths and tested behavior target that release. Other Luna 2 versions may differ and need regenerated fixtures or code updates.
+This client targets the [[https://github.com/clustervision/luna2-cli][Luna 2 CLI]] and daemon version 2.2 because that is the pair used by the TrinityX deployment this client was built for. The reference revisions are CLI ~555926c~ and daemon ~9e980abb~. The client covers 233 operation paths in 21 command families.
 
-* A note about development
+For another release, compare the commands and HTTP requests you need against that release first. Changes to options may require regenerating the grammar and test fixtures. Changes to endpoints, response fields or authentication may also require Lisp changes.
 
-This client was built from the supplied Luna 2 CLI and daemon sources. All code was AI-generated, and while the implementation was kept thin it is very new and may contain incorrect assumptions or rough edges. The tests use fake transports, reference fixtures and a loopback daemon; they do not establish parity for every flag combination or an actual provisioning run. Test changes on a disposable controller first.
+* Standalone installation
 
-* Load and use
+Use Linux with SBCL and its bundled ASDF, ~sb-posix~ and ~sb-bsd-sockets~. Install GNU Make for the executables, Git to clone the repository and curl 7.83 or newer for controller requests. For YAML support use ~libyaml-0.so.2~ on x86-64 Linux. You can build and run the client without Python or Quicklisp.
 
-For the [[*Autolith Lode][Autolith Lode]], use the local installation and rollback instructions below. For the standalone client, build ~luna~ for Linux with SBCL and GNU Make. For HTTP install curl (7.83 or newer for response headers). For YAML install ~libyaml-0.so.2~ on x86-64 Linux. The executable includes the Lisp runtime, command grammar and help. Python and Quicklisp are not runtime dependencies.
+** Get the source
+
+From GitHub, start in a directory where you can create a new checkout:
 
 #+begin_src sh
-make
-build/luna --help
-build/luna node list --help
-make check
+git clone https://github.com/v7x/cl-luna-client.git
+cd cl-luna-client
 #+end_src
 
-For a side-by-side installation, use a separate prefix and test with a disposable controller before changing the system ~luna~:
+For an existing checkout, change to the directory containing ~cl-luna-client.asd~ instead. Adjust this example path:
+
+#+begin_src sh
+cd "$HOME/common-lisp/cl-luna-client"
+#+end_src
+
+** Install and verify the CLI
+
+From the checkout root, install under your home directory to try this client alongside the upstream ~luna~:
 
 #+begin_src sh
 make install PREFIX="$HOME/.local/luna-cl"
 export PATH="$HOME/.local/luna-cl/bin:$PATH"
+luna node list --help
+#+end_src
+
+Expect ~usage: luna node list~ and options including ~--raw~ and ~--csv~. Help works offline. The installation includes the runtime, the broker executable and a completion file. Broker service setup is separate.
+
+Repeat the ~export~ in new shells or put it in your shell startup file. For completion in Bash 4.4 or newer, run:
+
+#+begin_src sh
 source "$HOME/.local/luna-cl/share/bash-completion/completions/luna"
 #+end_src
 
-In Bash 4.4 or newer, source the completion file or install it in the Bash completion search path. Remove the prefix from ~PATH~ and load the previous completion to roll back. ~DESTDIR~ is supported for packaging.
+* Command line
 
-* Using the client
+** Connect to a controller
+
+Run ~luna~ from any directory. If you already have working Luna credentials, start with the read-only commands below. For ordinary requests the client prefers a readable =~/.luna/luna.ini= and its =~/.luna/token= cache. Otherwise it uses ~/trinity/local/luna/cli/config/luna.ini~ and the adjacent ~token.txt~.
+
+For a first login from a workstation, ask your administrator for the controller hostname and port, your Luna username and the issuing CA certificate in PEM format. Verify its fingerprint independently. Save it at an absolute path protected against untrusted writes.
+
+Create a private directory and file for a new configuration. If you already have a file, edit its ~[API]~ section instead.
 
 #+begin_src sh
-luna --policy admin access login alice
-luna access whoami
-luna node list --raw
-luna node list --csv name
-luna control power status 'node[001-003]'
+install -d -m 700 "$HOME/.luna"
+touch "$HOME/.luna/luna.ini"
+chmod 600 "$HOME/.luna/luna.ini"
 #+end_src
 
-*Luna passwords cannot contain a double quote (~"~).* Luna strips this character. Choose a password without it when creating or changing a Luna account. The client rejects such passwords locally at login, when reading API credentials, and when setting a user password.
-
-The login file =~/.luna/luna.ini= and its token =~/.luna/token= take priority over ~/trinity/local/luna/cli/config/luna.ini~ and its sibling ~token.txt~. Login saves a password in the compatible owner-only INI format. Use ~luna --policy admin access logout~ to remove both personal files. Set ~[DISPLAY] SHOW_RBAC = no~ to hide access columns on governed table views.
-
-** Native HTTPS with a private CA
-
-Verify the issuing CA's fingerprint independently. Save the public PEM file at an absolute path protected against untrusted writes. Before your first login, create =~/.luna/= with mode 0700 and =~/.luna/luna.ini= with mode 0600:
+Put this in =~/.luna/luna.ini=, replacing the endpoint and CA path. Use the hostname on the server certificate.
 
 #+begin_example
 [API]
@@ -63,27 +79,246 @@ VERIFY_CERTIFICATE = yes
 CA_FILE = /home/alice/.luna/cluster-ca.crt
 #+end_example
 
-Use the hostname on the server certificate. Run ~luna --policy admin access login alice~ to add ~USERNAME~ and ~PASSWORD~ after successful authentication. For an existing login, add ~CA_FILE~ to the same section and enable HTTPS verification.
+*Keep the CA file setting for this login.* With ~CA_FILE~, native login uses the personal endpoint and TLS settings and verifies the server even for the initial version check. Without it, login uses controller settings instead and defaults to verification off if those settings are absent. The native version check skips verification without a CA file.
 
-With ~CA_FILE~, the CLI and ~luna:http-client~ verify the daemon for the ~/version~ probe, login, token renewal and ordinary requests. If you specify ~CA_FILE~ in your personal INI, login uses the endpoint and TLS settings from that section. Otherwise login uses the controller settings, including its optional ~CA_FILE~. After logout, recreate the personal section before using it again.
+Replace ~alice~ with your Luna username and enter the password at the prompt. Luna strips double quotes from passwords, so the client rejects passwords containing them. Use the ~admin~ policy for local credential management, even for a read-only Luna account.
 
-For curl's default trust settings, omit ~CA_FILE~ and enable verification. Without ~CA_FILE~, the unauthenticated probe skips verification and login without controller settings defaults to verification off, as in the reference CLI.
+#+begin_src sh
+luna --policy admin access login alice
+#+end_src
 
-** Named authentication for Lisp applications
+Login clears the old token cache before authenticating. On success it replaces the personal ~[API]~ section, including the password in plain text. To remove both personal files, run ~luna --policy admin access logout~. Recreate the settings before logging in again.
 
-For the separate [[file:../cl-credentials/luna/README.md][inventory adapter]], put ~AUTHENTICATION~ (~standalone~, ~interactive~ or ~delegated~), ~CREDENTIAL~, ~PROTOCOL=https~ and ~VERIFY_CERTIFICATE=yes~ in a dedicated ~[API]~ section in an explicit INI file. Use only those four options. Read the mode and reference with ~luna:read-authentication-settings~. Native login, logout and ~http-client~ reject a named personal INI. The broker below does not use this adapter.
+** Inspect nodes
 
-** Operation policy and output
+#+begin_src sh
+luna --policy read access whoami
+luna --policy read node list
+#+end_src
 
-~--policy read~ permits observation. The default, ~write~, also permits ordinary edits. Use ~--policy admin~ explicitly for deletion, power changes, provisioning, account and credential management, and mixed operations that can have those effects. Update scripts that perform those actions. For example, use ~luna --policy admin node change ...~ because node changes can affect provisioning. Service permissions still apply.
+Check that the reported identity is the account you intended to use. Pick a name from the node table and substitute it for ~node001~:
 
-~--raw~ returns sanitized structured data. Unlike the upstream CLI, this client omits secret and profile file contents, encoded or decoded, and does not print credential previews. Administrative policy does not reveal credentials. Errors and progress report local status instead of passing through arbitrary controller text.
+#+begin_src sh
+luna --policy read node show node001
+#+end_src
+
+Discover commands, required arguments and options at each level:
+
+#+begin_src sh
+luna --help
+luna node --help
+luna node show --help
+#+end_src
+
+** Output and exit status
+
+Use the default table for browsing. Where supported, use ~--raw~ (~-R~) for sanitized JSON or ~--csv~ with a column name for a single comma-separated list:
+
+#+begin_src sh
+luna --policy read node list --raw
+luna --policy read node list --csv name
+#+end_src
+
+Even in raw mode, the client omits credentials, secret contents and profile file contents. To hide access columns on tables that support it, set ~SHOW_RBAC = no~ in the ~[DISPLAY]~ section of the INI file.
+
+| Exit | Meaning |
+|------+---------|
+|    0 | Normal completion, including help |
+|    1 | Operation, policy, connection or file error, or interruption |
+|    2 | Command usage error |
+
+** Policies and profiles
+
+Put ~--policy~ before the command family. Use ~read~ for observation. The default ~write~ also allows ordinary edits. Choose ~admin~ explicitly for deletion, provisioning, power changes, account management and mixed operations such as ~node change~ that can affect provisioning. Luna enforces account permissions independently.
+
+If your administrator has unlocked a broker profile named ~lab~, save this form in =~/.config/luna/luna.sexp=, substituting the supplied profile name and socket path:
+
+#+begin_src lisp
+(:profile :lab
+ :profiles ((:lab :credential-source :broker :socket "/run/luna-alice/broker.sock"
+             :policy :read)))
+#+end_src
+
+#+begin_src sh
+luna --profile lab --policy read node list
+#+end_src
+
+Put ~--profile~ and ~--profile-file FILE~ before ~--policy~. With just ~--profile-file FILE~, use the default profile in that file. With neither selector, use native credentials. Manage broker sessions at the broker terminal instead of using ~access login~ or ~access logout~.
+
+* Common Lisp
+
+Start ~sbcl~ in the checkout root. Evaluate these forms in order at the REPL:
+
+#+begin_src lisp
+(require :asdf)
+(asdf:load-asd (truename "cl-luna-client.asd"))
+(asdf:load-system :cl-luna-client)
+(length (luna:operations))
+#+end_src
+
+Expect ~233~. Try a node query offline by supplying a function that returns a sample controller response. The assertion checks which resource you requested.
+
+#+begin_src lisp
+(defun sample-nodes (request)
+  (assert (equal (luna:request-path request) "/config/node"))
+  (luna:make-response
+   :status 200
+   :body (luna:obj "config" (luna:obj "node" (luna:obj "node001" (luna:obj))))))
+
+(defun node-summary (client)
+  (multiple-value-bind (nodes response) (luna:list-nodes client)
+    (values (luna:keys nodes) (luna:response-status response))))
+
+(node-summary (luna:make-client :policy :read :transport #'sample-nodes))
+#+end_src
+
+The two values are ~("node001")~ and ~200~: the names in the node map and the HTTP status. To query a real controller, install curl 7.83 or newer and use existing Luna credentials or prepare =~/.luna/luna.ini= in a private directory (0700) with file mode 0600. Replace the endpoint, CA path, username and password locally:
+
+#+begin_example
+[API]
+ENDPOINT = luna.example.org:7050
+PROTOCOL = https
+VERIFY_CERTIFICATE = yes
+CA_FILE = /home/alice/.luna/cluster-ca.crt
+USERNAME = alice
+PASSWORD = <your Luna password>
+#+end_example
+
+Use the certificate hostname and a trusted CA file. Omit ~CA_FILE~ for system trust. The library uses the readable personal INI first, otherwise ~/trinity/local/luna/cli/config/luna.ini~. It caches and renews the token as needed. In the same REPL, run:
+
+#+begin_src lisp
+(defparameter *cluster* (luna:http-client :policy :read))
+(node-summary *cluster*)
+#+end_src
+
+Expect names from your cluster in place of the sample. Use the first value of ~luna:list-nodes~ for the sanitized records themselves.
+
+* Autolith Lode
+
+A Lode is an Autolith extension. Install [[https://github.com/lambda-symbolics/autolith/blob/master/docs/guide.org][Autolith]] on Linux (host tests cover 0.78.0 and 0.78.1). For direct connections install curl 7.83 or newer. You do not need the standalone CLI.
+
+** Install from GitHub or a local checkout
+
+Choose one declaration for your global Autolith ~init.lisp~, normally =~/.config/autolith/init.lisp=. For GitHub, install Git and use:
+
+#+begin_src lisp
+(in-package :autolith)
+(declare-lode :system "luna"
+              :source '(:git "https://github.com/v7x/cl-luna-client.git"
+                        :ref (:branch "master")))
+#+end_src
+
+For a local checkout, adjust the directory relative to your home:
+
+#+begin_src lisp
+(in-package :autolith)
+(declare-lode :system "luna"
+              :source (list :file
+                            (namestring (merge-pathnames "common-lisp/cl-luna-client/"
+                                                         (user-homedir-pathname)))))
+#+end_src
+
+Restart Autolith and run ~(lode.install :system "luna")~ at its prompt.
+
+** Configure a read-only connection
+
+Save one data form in ~luna.sexp~ next to the global ~init.lisp~. For a dedicated connection called ~east~, replace the absolute directory with your own:
+
+#+begin_src lisp
+(:mode :read :profile :east
+ :profiles ((:east :directory "/home/alice/.config/luna/east/" :policy :read)))
+#+end_src
+
+Create that directory with mode 0700. Save ~luna.ini~ inside with mode 0600. Replace the example values with the certificate hostname and port, trusted CA path and Luna credentials from your administrator. Omit ~CA_FILE~ for system trust. The Lode requires verified HTTPS and caches the token in this directory.
+
+#+begin_example
+[API]
+ENDPOINT = luna.example.org:7050
+PROTOCOL = https
+VERIFY_CERTIFICATE = yes
+CA_FILE = /home/alice/.config/luna/east/cluster-ca.crt
+USERNAME = alice
+PASSWORD = <your Luna password>
+#+end_example
+
+To keep credentials out of Autolith, use a broker instead. Ask the administrator for an unlocked profile and socket path. For a profile called ~east~, use this ~luna.sexp~ instead of the directory and INI setup:
+
+#+begin_src lisp
+(:mode :read :profile :east
+ :profiles ((:east :credential-source :broker :socket "/run/luna-alice/broker.sock"
+             :policy :read)))
+#+end_src
+
+** Activate and verify
+
+At the Autolith prompt run:
+
+#+begin_src lisp
+(lode.activate :system "luna")
+(lode.info :system "luna")
+(luna-status)
+#+end_src
+
+Check that ~luna~ is active and ~east~ is selected. Ask Autolith to list the nodes on profile ~east~ without making changes. The following examples show tool names followed by JSON arguments. The first two requests work offline:
+
+#+begin_example
+luna.node {"help":true}
+luna.node {"operation":"show","help":true}
+luna.node {"operation":"list","profile":"east"}
+luna.node {"operation":"show","profile":"east","args":"{\"name\":\"node001\"}"}
+#+end_example
+
+Use one tool per command family. Put the rest of the command path in ~operation~. Always supply the connection ~profile~ for execution. For ~args~, encode a JSON object as a string using the names and types from help. Replace ~node001~ with a name from the list.
+
+Check ~status~ in the reply. Read ~result~ for ~ok~, correct arguments for ~invalid~ or ~input-required~, and check permissions for ~denied~. For ~failed~, ~partial~ or ~unknown~, inspect ~http~, ~request_id~ and per-node ~outcomes~ when available. Verify target state before retrying a change.
+
+** Manage profiles and permissions
+
+Without settings, the default is ~:native~ (the usual Luna files). An explicit ~:profiles~ list replaces that default. Include the selected profile in the list. All configured profiles are selectable. The default mode ~:read~ expresses intent. Set ~:policy~ to enforce a client limit: ~:read~, ~:write~ (INI default) or ~:admin~ (broker default). Use a read-only Luna account for inventory.
+
+Run ~(luna-reload)~ after editing settings. Invalid settings leave the previous configuration in effect. Use ~(luna-profile :east)~ and ~(luna-mode :read)~ for conversation preferences. Omit the argument to inspect a preference or pass ~:reset~ to use the default.
+
+After source updates run ~(lode.reload :system "luna")~. To disable the Lode run ~(lode.deactivate :system "luna")~. To remove it, then run ~(lode.uninstall :system "luna")~, remove the declaration from ~init.lisp~ and restart. Manage local settings and credentials separately.
+
+* Limitations and compatibility
+
+- CLI help uses 80 columns. Progress, diagnostics, Unicode table widths and editor formatting can differ from the Python CLI. The daemon and ~luna2-utils~ are separate software.
+- Ordinary record creation requires a 404 from the existence check. Some node batch failures are errors rather than warnings. Check target state after a lost reply or timeout before retrying.
+- The curl configuration limit is 10 MB including encoded content. Lode operations have a 600-second budget checked between requests and delays, and a 16 MiB HTTP response limit. For shortened previews use the host's overflow reference.
+
+* Technical reference
+
+** Library API
+
+See [[file:src/packages.lisp][exported symbols]] and [[file:src/operations.lisp][operation definitions]]. Inspect the supported read operations and one command's argument descriptors without connecting:
+
+#+begin_src lisp
+(mapcar #'luna:operation-path (luna:operations :class :read))
+(luna:operation-arguments (luna:find-operation '("network" "dns" "list")))
+#+end_src
+
+Both client constructors default to ~:policy :write~. Named operations and ~luna:execute~ check the policy before dispatch. A per-call policy can only narrow the client's permissions. Handle ~luna:policy-denial~ for a refused operation. The lower-level ~luna:request~, ~luna:api~ and ~luna:send-request~ bypass these checks and return unsanitized data.
+
+Load ~:cl-luna-client/cli~ for ~luna:parse-cli~, ~luna:render-result~ and ~luna:run-cli~. In this checkout the ASDF system ~luna~ is the Lode. For a standalone archive with ~luna~, ~luna/cli~ and ~luna/tests~ aliases, run ~make standalone~ and extract ~build/cl-luna-client.tar~ into a separate ASDF registry.
+
+** Protected Lode inputs
+
+For operations that require private files, add an ~:inputs~ mapping to the connection. For example, to permit login with a complete private INI, use this profile entry, adjusting both paths:
+
+#+begin_src lisp
+(:east :directory "/home/alice/.config/luna/east/" :policy :admin
+ :inputs (("login" "/home/alice/.config/luna/east/login.ini")))
+#+end_src
+
+Match the endpoint, CA and username. Reload settings and call ~luna.access {"operation":"login","profile":"east"}~. Login and logout require ~:admin~. Lower the policy and reload afterwards.
+
+Keep passwords, secret contents and filenames out of tool requests. For protected arguments pass ~@input~ for the exact input key in help or ~@lab~ for that key with ~.lab~ appended. For a user password flag pass ~true~. Approve absolute private file paths, with single-line text for passwords.
 
 * Luna broker
 
 Use ~luna-broker~ to run the full Luna client suite without giving the CLI or Autolith your Luna login password or bearer token. Run one foreground broker per authorized Unix user. The client prepares each request locally. The broker attaches the session token and sends the request over verified HTTPS to the configured controller. Luna enforces the account's permissions.
 
-*Upgrade note:* Update the CLI, Lode and broker together. The socket protocol has changed. Unlike the old inventory-only broker, this version delegates the Luna account's full authority. Any process with the authorized UID and socket access can use every unlocked profile, including for writes, administration and reading sensitive records when Luna permits. For inventory only, use a read-only Luna account.
+Use matching revisions of the broker and its clients. Any process with the authorized UID and socket access can use every unlocked profile with the Luna account's full permissions, including writes and sensitive reads. For inventory only, use a read-only Luna account.
 
 ** Installation and trusted configuration
 
@@ -151,7 +386,7 @@ Keep the service terminal, account, debugging rights and service launch environm
 
 ** Selecting a credential source
 
-Use this form in =~/.config/luna/luna.sexp= for the CLI or in Autolith's ~luna.sexp~ described below:
+For multiple connections, use this form in =~/.config/luna/luna.sexp= for the CLI or beside Autolith's global ~init.lisp~ in ~luna.sexp~. Substitute your socket and directory paths:
 
 #+begin_src lisp
 (:profile :lab
@@ -174,148 +409,32 @@ Use the same CLI options and Lode arguments as with INI profiles. The client han
 
 For direct clients, send one UTF-8 JSON object such as ~{"profile":"lab","method":"GET","path":"/config/node/node001","query":null,"body":null,"timeout":20}~, LF and a write half-close per connection. Use ~GET~ or ~POST~, an origin-relative path, optional query and body objects (use JSON null when absent), and a timeout of 1 to 180 seconds. Read one LF-terminated JSON object to EOF. Check ~status~ for transport outcome and ~http~ for the controller status. Requests and replies are limited to 8 MiB and 20 MiB including LF. The broker allows five seconds per socket I/O phase.
 
-* Lisp API
+* Testing and development
 
-From the project directory in SBCL:
+Run commands from the checkout root. Use ~make check~ for the ASDF suites (~make test~) and executable tests against a loopback HTTP server (~make integration~). Allow local sockets and install the YAML library for document tests.
 
-#+begin_src lisp
-(require :asdf)
-(asdf:load-asd (truename "cl-luna-client.asd"))
-(asdf:load-system :cl-luna-client)
-(let ((client (luna:http-client :policy :read :progress #'write-line)))
-  (multiple-value-bind (nodes response) (luna:list-nodes client)
-    (values (luna:keys nodes) (luna:response-status response))))
-#+end_src
-
-Both ~luna:make-client~ and ~luna:http-client~ accept ~:policy :read|:write|:admin~ (default ~:write~). Use ~:read~ for an AI agent unless a higher ceiling is explicitly approved. ~luna:execute~ and the convenience functions check the ceiling before dispatch. ~luna:policy-denial~ records the canonical path, required class and ceiling. For a supplied client, CLI policy and the optional ~:policy~ on ~execute~ only narrow that ceiling.
-
-Use ~(luna:operations :class :read)~ to list exactly the read descriptors, or omit ~:class~ for all descriptors. Look up a full invocation path with ~(luna:find-operation '("network" "dns" "list"))~. Inspect descriptors with ~luna:operation-path~, ~luna:operation-class~ and ~luna:operation-arguments~ without loading the CLI or opening a connection.
-
-~luna:request~, ~luna:api~ and ~luna:send-request~ are trusted transport primitives. They do not enforce operation policy or redact their return values. Give an AI agent only checked named operations, not arbitrary Lisp or transport access. A delegating service must independently validate the operation, its arguments and the grant.
-
-Pass a function of one ~luna:request~ returning a ~luna:response~ to ~luna:make-client :transport~ for offline use. Load ~:cl-luna-client/cli~ for the parser and rendering:
-
-#+begin_src lisp
-(asdf:load-system :cl-luna-client/cli)
-(let* ((client (luna:make-client
-                :transport (lambda (request)
-                             (assert (equal (luna:request-path request) "/config/node"))
-                             (luna:make-response :status 200 :body
-                                (luna:obj "config" (luna:obj "node" (luna:obj)))))))
-       (inv (luna:parse-cli '("node" "list" "-R"))))
-  (luna:render-result (luna:execute client inv)))
-#+end_src
-
-Use ~cl-luna-client/tests~ for the standalone tests. For older ASDF callers, run ~make standalone~ and extract ~build/cl-luna-client.tar~ into an empty directory. In that distribution only, use ~luna~, ~luna/cli~ and ~luna/tests~ as forwarding names. Keep the archive and plugin checkout on separate ASDF registries: in this checkout ~luna~ names the Autolith lode.
-
-* Autolith Lode
-
-Use the ~luna~ Lode with Autolith 0.78.0 and 0.78.1. The CLI and Lode share the operation registry, argument handling and policy enforcement. The 21 family tools cover all 233 operation paths.
-
-** Installation and rollback
-
-If you prefer to keep Luna passwords and bearer tokens off disk, we recommend installing the Lode from a local source checkout and using the [[*Luna broker][Luna broker]]. Choose a Luna account with the permissions you want to delegate.
-
-Use the ~:file~ declaration below. Have an administrator [[*Installation and trusted configuration][install the broker]] from a trusted checkout of the same revision. Select [[*Selecting a credential source][a broker profile]] in ~luna.sexp~ and unlock it at the broker terminal instead of using ~access login~.
-
-In your global Autolith ~init.lisp~ (normally =~/.config/autolith/init.lisp=), declare the Lode source. Replace any existing ~luna~ declaration.
-
-To install directly from the [[https://github.com/v7x/cl-luna-client][GitHub repository]]:
-
-#+begin_src lisp
-(in-package :autolith)
-(declare-lode :system "luna"
-              :source '(:git "https://github.com/v7x/cl-luna-client.git"
-                       :ref (:branch "master")))
-#+end_src
-
-Autolith supplies the pinned libraries from its own installation. You only need the Git source or local checkout for the Lode.
-
-For a local checkout in =~/common-lisp/cl-luna-client/=, use:
-
-#+begin_src lisp
-(in-package :autolith)
-(declare-lode :system "luna"
-              :source (list :file
-                            (namestring (merge-pathnames "common-lisp/cl-luna-client/"
-                                                         (user-homedir-pathname)))))
-#+end_src
-
-Restart Autolith, run ~lode.install~ with ~system~ set to ~"luna"~, then restart or run ~lode.activate~ for the same system. Inspect ~(lodes)~ and ~(lode.info :system "luna")~. After updating the source, use ~(lode.reload :system "luna")~.
-
-To disable across restarts, run ~lode.deactivate~ with ~system~ set to ~"luna"~. For removal, run ~lode.uninstall~ while inactive, remove the registration and declaration from ~init.lisp~, then restart. Remove the local checkout and optional settings separately.
-
-** Connections and permissions
-
-By default use profile ~native~ for the native Luna files described above. To set a lower ceiling or add connections, save a single data form as ~luna.sexp~ beside the global ~init.lisp~. For example:
-
-#+begin_src lisp
-(:mode :read :profile :east
- :profiles ((:native :policy :read)
-            (:east :directory "/home/alice/.config/luna/east/" :policy :admin
-             :inputs (("login" "/home/alice/.config/luna/east/login.ini")
-                      ("bmcsetup.change.password.lab" "/home/alice/.config/luna/east/lab-input")))))
-#+end_src
-
-For [[*Luna broker][broker profiles]], use ~:credential-source :broker~ and ~:socket~. Give each named INI connection a dedicated private directory with ~luna.ini~ and its ~token~ cache. Use verified HTTPS with the system trust store or ~CA_FILE~. After a denial there is no retry with another identity.
-
-No local checkout or CLI is needed when the Lode is installed from Git. For ~access login~, approve a complete INI with an ~[API]~ section under ~login~. Match the configured endpoint, CA and requested username. For the ~:east~ profile above, ~/home/alice/.config/luna/east/login.ini~ (mode 0600) can contain:
-
-#+begin_example
-[API]
-ENDPOINT = luna.example.org:7050
-PROTOCOL = https
-VERIFY_CERTIFICATE = yes
-CA_FILE = /home/alice/.config/luna/east/cluster-ca.crt
-USERNAME = alice
-PASSWORD = secret
-#+end_example
-
-Omit ~CA_FILE~ when using the system trust store. Reload settings with ~(luna-reload)~, then run ~luna.access {"operation":"login","profile":"east"}~. Both ~access login~ and ~access logout~ are admin-class, and the ~:east~ profile above uses ~:policy :admin~ so it can perform them. Login saves credentials and the token cache in the profile directory. Lower ~:policy~ to ~:read~ or ~:write~ and reload when administrative operations are not needed; raise it again before logout or another login.
-
-Inspect ~(luna-status)~. Select a conversation preference with ~(luna-profile :east)~ or ~(luna-mode :read)~. Omit the argument to inspect the value, or pass ~:reset~ to use the default. Children inherit a snapshot. Use ~(luna-reload)~ after editing settings. Invalid settings leave the previous configuration in effect.
-
-Mode expresses intent (default ~:read~). Set ~:policy~ to limit the client's operation classes: ~:read~, ~:write~ (INI default) or ~:admin~ (broker default). The ~:admin~ ceiling permits the client to request any class, not to grant privileges. All profiles are selectable by name. Client policy does not restrict other socket users. Set permissions on the Luna account.
-
-** Family tools
-
-Use one tool per CLI family, with the rest of the command path in ~operation~. Discover all 233 paths across 21 families offline with ~help~. For execution, always pass the connection ~profile~, distinct from the resource tool ~luna.profile~. Encode ~args~ as a JSON object string (default ~{}~) using the destinations and types from the signature.
-
-#+begin_example
-luna.node    {"help":true}
-luna.node    {"operation":"rename","help":true}
-luna.node    {"operation":"list","profile":"east"}
-luna.node    {"operation":"rename","profile":"east","args":"{\"name\":\"test01\",\"newnodename\":\"test02\"}"}
-luna.network {"operation":"dns list","profile":"east","args":"{\"name\":\"lab\"}"}
-luna.control {"operation":"power on","profile":"east","args":"{\"node\":\"test01\"}"}
-#+end_example
-
-Keep passwords, secret contents and local filenames out of requests. For protected arguments, use ~@input~ for the exact ~input~ key in help or ~@lab~ for that key with ~.lab~ appended, as in the example above. For a user password flag, pass ~true~. Approve absolute paths to private regular files, with single-line text for passwords. Use a separate input per profile, operation and argument.
-
-Check the JSON ~status~ independently of tool delivery. Inspect ~result~ for ~ok~, correct ~invalid~ or ~input-required~ requests, and check permissions for ~denied~. For ~failed~, ~partial~ or ~unknown~, inspect ~http~, ~request_id~ and per-node ~outcomes~ when present. Check target state before retrying a mutation, including after timeout or a rendering error. The operation budget is 600 seconds, checked between requests and delays. HTTP responses are limited to 16 MiB. For a shortened preview, read the full sanitized result through the host's overflow reference.
-
-** Lode verification
+** Lode and broker tests
 
 In the plugin checkout, run ~make check-lode~ for SDK, mock dispatch and loopback TLS tests (curl and OpenSSL 3). Run ~make check-host~ with Linux Autolith 0.78.0 and 0.78.1 releases installed and ~bwrap~ available. Set ~AUTOLITH_RELEASES~ to override the releases directory. Allow the host to create its own verification sandbox. These tests use disposable homes and exercise installation, help, reload, restart, disablement and uninstall without a controller.
-
-* Verification and scope
 
 Run ~make check-broker~ as a non-root user with Python 3.10+, OpenSSL and ~setsid~. This PTY and loopback HTTPS test uses a separate, uninstalled test executable that permits the fixture's UID at startup. It exercises the real peer check, including a mismatch. Run ~make check-broker-uids~ to test the production executable with three separate UIDs in a private namespace. This requires util-linux ~unshare~ with subordinate UID/GID mappings and permission to mount a private tmpfs and change identities inside the namespace.
 
 Run ~make check-broker-lode~ in the plugin checkout with the Autolith SDK to exercise Lode tool calls against the same single-UID fixture, including both unlocked clusters and a locked profile.
 
-~make test~ runs the ASDF suites with fake transports and reference fixtures. ~make integration~ runs the saved executable against a loopback HTTP server with a temporary home. ~make check~ runs both. To compare with the supplied ~luna-src/luna2-cli~ checkout at ~555926c~, use Python 3.14 for byte-identical argparse help and a development environment with the reference dependencies for the oracle:
+** Regenerate the grammar and fixtures
+
+The upstream sources are separate checkouts. Put the reference CLI at ~luna-src/luna2-cli~ (revision ~555926c~). Use Python 3.14 for byte-identical argparse help and install the reference CLI dependencies for the oracle. To compare against the tracked files without rewriting them, run:
 
 #+begin_src sh
 python3 -B tools/export_grammar.py --check
 python3 -B tools/oracle.py --check
 #+end_src
 
-The fixtures cover all 21 families, 231 leaf commands and 37 nonempty command prefixes. They compare the first HTTP call on 221 leaves, implicit requests or diagnostics on every prefix and six complete CLI interactions. The eight upstream disk layouts are checked for byte-identical canonical JSON and YAML editor round trips. Separate scripted tests exercise success and refusal dispatch. These checks do not establish parity for every flag combination or an actual provisioning run. Use a disposable controller for rollout checks.
+Omit ~--check~ from each command to regenerate the grammar and expected interactions. Review the changes under ~data/~ and run ~make check~.
 
 ** Local daemon comparison
 
-On an unprivileged Linux development host without a Luna installation, use the supplied daemon (~9e980abb~) and CLI source trees. Install OpenSSL 3, a C compiler for ~netifaces~, and ~uv~. Use Python 3.10 for the pinned ~libtorrent~ wheel:
+Also place the daemon source at ~luna-src/luna2-daemon~ (revision ~9e980abb~). On an unprivileged Linux development host without a Luna installation, install OpenSSL 3, a C compiler for ~netifaces~ and ~uv~. Use Python 3.10 for the pinned ~libtorrent~ wheel:
 
 #+begin_src sh
 uv venv --python 3.10 build/daemon-venv
@@ -325,10 +444,14 @@ uv pip install --python build/daemon-venv/bin/python \
 make check-daemon
 #+end_src
 
-With ~make check-daemon~, run both clients against the daemon's Flask app over loopback HTTPS. Each run uses a temporary home, fresh SQLite database and generated credentials. The comparison covers output, exit status and ordered HTTP methods, paths and statuses for identity, node reads, cloud changes and refusals. It checks the native administrative opt-in and sanitized output separately where expected, and excludes startup probes and controller discovery. The daemon runs with its test configuration and without Gunicorn's background services or provisioning hooks.
+Compare both clients against the daemon's Flask app over loopback HTTPS with temporary homes and SQLite databases. This checks identity, node reads, cloud changes and refusals without background services or provisioning hooks.
 
-** Compatibility limits
+* Project status
 
-Compatibility choices include fixed 80-column help, lazy controller lookups, redacted logs and bounded curl configuration input (10 MB including encoded content). The timing and detail of progress, Unicode table widths, editor formatting and some diagnostics can differ from Python. The reference daemon and the independent ~luna2-utils~ executables are outside this client.
+This is a young project. All code was AI-generated. No independent review is documented. The tests do not cover every flag combination or a complete provisioning run. Try changes on a disposable controller before using them in production.
 
-For safety, ordinary CRUD adds require a 404 preflight rather than treating every failed read as a missing object. Some node batch failures signal an error instead of only printing a warning. Image tag removal uses the canonical single-slash path.
+* License and attribution
+
+GNU General Public License version 3 or later (GPL-3.0-or-later). See [[file:LICENSE.txt][LICENSE.txt]].
+
+Based on the Luna 2 CLI by ClusterVision Solutions b.v. (2025, 2026), including adapted command descriptions, field layouts and behavior.
