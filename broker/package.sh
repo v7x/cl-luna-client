@@ -226,13 +226,31 @@ EOF
     fi
 fi
 
-# Restrict transitions to this exact template, without aliases or overrides.
 property() { systemctl show --value --property="$1" "$unit"; }
+
+# Fedora sets the stop timeout action for all services. Check the entire path
+# list, the single permitted directive and the value loaded by systemd.
+check_dropins() {
+    overrides=$(property DropInPaths)
+    case $overrides in
+        '') return 0 ;;
+        /usr/lib/systemd/system/service.d/10-timeout-abort.conf) ;;
+        *) die "Unexpected overrides: $unit ($overrides)" ;;
+    esac
+    regular "$overrides" 644
+    LC_ALL=C awk '
+        /^#[[:print:]]*$/ || /^$/ { next }
+        !section && $0 == "[Service]" { section = 1; next }
+        section && !setting && $0 == "TimeoutStopFailureMode=abort" { setting = 1; next }
+        { invalid = 1; exit }
+        END { exit (invalid || !setting) }
+    ' "$overrides" || die "Unexpected settings in $overrides"
+    [ "$(property TimeoutStopFailureMode)" = abort ] || die "Unexpected stop timeout mode: $unit"
+}
 check_unit() {
     [ "$(property LoadState)" = loaded ] && [ "$(property Id)" = "$unit" ] &&
         [ "$(property FragmentPath)" = "$template" ] || die "Unexpected unit: $unit"
-    overrides=$(property DropInPaths)
-    [ -z "$overrides" ] || die "Unexpected overrides: $unit"
+    check_dropins
     job=$(property Job)
     case $job in ''|0) ;; *) die "Pending systemd job: $unit" ;; esac
 }

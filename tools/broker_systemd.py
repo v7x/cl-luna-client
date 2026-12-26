@@ -224,6 +224,30 @@ def check_publication():
     print('Recovery after journal and all six artifact/receipt renames passed')
 
 
+def check_timeout_dropin():
+    # Reproduce Fedora's global service default in the disposable guest. Keep it
+    # active for adoption, disable, subsequent provisioning and the second boot.
+    vendor = Path('/usr/lib/systemd/system/service.d/10-timeout-abort.conf')
+    default = '# Service-wide stop policy\n\n[Service]\nTimeoutStopFailureMode=abort\n'
+    if not vendor.exists():
+        vendor.parent.mkdir(exist_ok=True)
+        vendor.write_text(default + 'RestartSec=20s\n')
+        run('systemctl', 'daemon-reload')
+        package('--adopt', 'alice', success=False)
+        vendor.write_text(default)
+
+    extra = UNIT.parent / (ALICE + '.d') / '90-test.conf'
+    extra.parent.mkdir()
+    extra.write_text('[Service]\nRestartSec=20s\n')
+    run('systemctl', 'daemon-reload')
+    package('--adopt', 'alice', success=False)
+    assert not (CONFIG / 'systemd' / 'alice').exists() and not RUNTIME.exists()
+    extra.unlink()
+    extra.parent.rmdir()
+    run('systemctl', 'daemon-reload')
+    assert run('systemctl', 'show', '-p', 'DropInPaths', '--value', ALICE) == bytes(vendor)
+
+
 def check_adoption():
     ready('alice')
     package('--user', 'alice', remove=True)
@@ -234,10 +258,12 @@ def check_adoption():
     run(BROKER, CONFIG / 'alice.json', user='luna-alice', success=False)
     assert not (RUNTIME / 'broker.sock').exists()
     RUNTIME.rmdir()
+    check_timeout_dropin()
     package('--adopt', 'alice')
     ready('alice')
     metadata(lock, pwd.getpwnam('luna-alice').pw_uid, 0, stat.S_IFREG | 0o400)
     package('--user', 'alice', remove=True)
+    print('Fedora timeout drop-in adoption, disable and override rejection passed')
     # Refuse adoption while another process holds the lifecycle lock.
     with lock.open('rb') as held:
         fcntl.flock(held, fcntl.LOCK_SH)

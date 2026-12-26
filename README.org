@@ -331,7 +331,7 @@ Use matching revisions of the broker and its clients. Any process with the autho
 
 ** Install the service
 
-Use x86-64 or arm64 Linux with systemd as PID 1 and local user accounts. Install SBCL, GNU Make, ~/usr/bin/curl~ 7.83 or later, ~sudo~, GNU coreutils, ~cmp~, ~flock~, ~getent~, ~pgrep~, ~systemctl~, ~useradd~ and ~usermod~. Tested on x86-64 Linux 7.0.0-48-generic with systemd 259.9.
+Use x86-64 or arm64 Linux with systemd as PID 1 and local user accounts. Install SBCL, GNU Make, ~/usr/bin/curl~ 7.83 or later, ~sudo~, GNU coreutils, ~cmp~, ~flock~, ~getent~, ~pgrep~, ~systemctl~, ~useradd~ and ~usermod~. On Fedora, install ~awk~ for the systemd drop-in check. Tested on x86-64 Linux 7.0.0-48-generic with systemd 259.9.
 
 As an administrator, run the installer from a reviewed checkout without prefixing it with ~sudo~. Keep the checkout, build directory, dependencies and SBCL cache outside the authorized client's control.
 
@@ -353,7 +353,9 @@ Expect ~lab~ and ~west~ to be locked. Have Alice log out and back in to pick up 
 
 ** Configuration
 
-Provision each login once. Use separate local accounts with unique IDs and reserve ~luna-LOGIN~ for the service. Use 1 to 26 ASCII letters, digits, underscores, dots or hyphens, starting with a letter or underscore. Use root-owned 0755 directories under ~/etc~ and ~/usr/local~ and the supplied unit template without aliases or drop-ins.
+Provision each login once. Use separate local accounts with unique IDs and reserve ~luna-LOGIN~ for the service. Use 1 to 26 ASCII letters, digits, underscores, dots or hyphens, starting with a letter or underscore. Use root-owned 0755 directories under ~/etc~ and ~/usr/local~.
+
+Use the supplied unit template without aliases or local overrides. On Fedora, keep the system-wide ~/usr/lib/systemd/system/service.d/10-timeout-abort.conf~ in place. This is the only supported drop-in. It must contain just ~TimeoutStopFailureMode=abort~ under ~[Service]~, apart from comments and blank lines.
 
 Keep ~/etc/luna-broker/alice.json~ owned by ~root:luna-alice~ with mode 0640. Allow up to 128 profiles per login, a JSON file up to 256 KiB and printable ASCII Luna usernames up to 128 characters.
 
