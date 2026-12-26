@@ -67,7 +67,7 @@
 (defun run-operation (op profile args)
   (if (and (eq :broker (profile-credential-source profile))
            (member (luna:operation-path op) '(("access" "login") ("access" "logout")) :test #'equal))
-      (luna:encode-json (luna:obj "status" "denied" "detail" "Use the broker terminal to unlock or lock."))
+      (luna:encode-json (luna:obj "status" "denied" "detail" "Use luna-brokerctl to unlock or lock."))
       (luna::operation-report op (lambda () (invoke op profile args))
                               :profile (profile-name profile) :seconds *operation-seconds*)))
 

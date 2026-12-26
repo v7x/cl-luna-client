@@ -41,7 +41,7 @@
                                :body (unless (eq body :null) body)))))
 
 (defun wait-broker-socket (socket direction &optional serve-events)
-  ;; Only the foreground broker opts into terminal events during request reads.
+  ;; Let the broker interrupt incomplete requests when control input arrives.
   (unless (sb-sys:wait-until-fd-usable (sb-bsd-sockets:socket-file-descriptor socket)
                                        direction nil serve-events)
     (error 'transport-error :message "Luna broker timeout")))

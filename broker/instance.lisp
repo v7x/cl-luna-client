@@ -147,7 +147,7 @@
       (multiple-value-bind (client path profiles) (read-broker-config file)
         (unless (and (eql uid client) (equal path (format nil "/run/luna-~A/broker.sock" login)))
           (fail "Configuration does not match broker instance"))
-        (unless (eq preflight :foreground) (check-instance-profiles profiles))
+        (check-instance-profiles profiles)
         (make-broker-instance :login login :uid uid :service-uid service-uid :gid gid
                               :path path :profiles profiles)))))
 
@@ -188,48 +188,6 @@
            (funcall function socket))
       (sb-bsd-sockets:socket-close socket))))
 
-(sb-alien:define-alien-routine ("flock" broker-flock) sb-alien:int
-  (fd sb-alien:int) (operation sb-alien:int))
-
-(defun call-with-foreground-lock (config function)
-  (let ((fd (sb-posix:open config (logior sb-posix:o-rdonly sb-posix:o-nofollow
-                                          sb-posix:o-nonblock #o2000000)))) ; O_CLOEXEC
-    (unwind-protect
-         (progn
-           (unless (zerop (broker-flock fd 5)) ; LOCK_SH | LOCK_NB
-             (fail "Broker mode transition in progress"))
-           (let ((current (sb-posix:lstat config)) (locked (sb-posix:fstat fd)))
-             (unless (and (sb-posix:s-isreg (sb-posix:stat-mode locked))
-                          (= (sb-posix:stat-dev current) (sb-posix:stat-dev locked))
-                          (= (sb-posix:stat-ino current) (sb-posix:stat-ino locked)))
-               (fail "Broker configuration changed")))
-           (funcall function))
-      (sb-posix:close fd))))
-
-(defun call-with-foreground-guard (file path function)
-  ;; Cover alternate config files and alternate socket names in the same
-  ;; runtime tree. The installer takes an exclusive flock on this same inode.
-  (let* ((prefix "/run/luna-")
-         (runtime (when (uiop:string-prefix-p prefix path)
-                    (subseq path (length prefix) (position #\/ path :start (length prefix)))))
-         (config (instance-config-login file))
-         (login (if (instance-login-p runtime) runtime config)))
-    (if login
-        (progn
-          (when (and config (not (equal login config))) (fail "Broker instance mismatch"))
-          (check-instance-directories)
-          (let ((lock (format nil "/etc/luna-broker/locks/~A" login)))
-            (flet ((start ()
-                     (when (or (instance-lstat (instance-marker-path login))
-                               (instance-lstat (enrollment-path login)))
-                       (fail "Broker instance is reserved for systemd"))
-                     (funcall function)))
-              ;; Never fall back to an unlocked start. Legacy installations
-              ;; must acquire their permanent lock via --adopt first.
-              (check-instance-entry lock #'sb-posix:s-isreg (sb-posix:geteuid) 0 #o400)
-              (call-with-foreground-lock lock #'start))))
-        (funcall function))))
-
 (defun scan-instance-directory (path function)
   ;; DIRECTORY can follow symlinks and omit dangling ones. Inspect each raw
   ;; entry, including hidden names. An incomplete scan invalidates coverage.
@@ -243,10 +201,10 @@
       (sb-posix:closedir dir))))
 
 (defun instance-inventory ()
-  "Return valid logins, scan errors, foreground count and invalid known logins."
-  (let ((logins (obj)) (errors 0) (foreground 0) managed invalid)
+  "Return valid logins, scan errors and inconsistent enrollments."
+  (let ((logins (obj)) (errors 0) managed invalid)
     (handler-case (check-instance-directories)
-      (error () (return-from instance-inventory (values nil 1 0))))
+      (error () (return-from instance-inventory (values nil 1 nil))))
     (flet ((record-name (login kind)
              (if (instance-login-p login)
                  (setf (gethash login logins) kind)
@@ -272,11 +230,10 @@
                (let ((stat (sb-posix:lstat (instance-config-path login))))
                  (check-instance-entry (instance-config-path login) #'sb-posix:s-isreg 0
                                        (sb-posix:stat-gid stat) #o640)
-                 ;; A contradictory listener counts as a coverage error. Never
-                 ;; discover a target from /run, or connect to it on that basis.
+                 ;; Disabled logins retain their configuration. A live control
+                 ;; socket without enrollment means we cannot confirm coverage.
                  (when (instance-lstat (format nil "/run/luna-~A/control.sock" login))
-                   (fail "Unmanaged control listener"))
-                 (incf foreground)))
+                   (fail "Unmanaged control listener"))))
          (error () (push login invalid))))
      logins)
-    (values (sort managed #'string<) errors foreground (sort invalid #'string<))))
+    (values (sort managed #'string<) errors (sort invalid #'string<))))

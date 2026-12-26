@@ -16,7 +16,7 @@
       (fail "Cannot read broker session clock"))
     (+ (sb-alien:slot time 'seconds) (/ (sb-alien:slot time 'nanoseconds) 1000000000))))
 
-(defstruct broker-session client deadline)
+(defstruct broker-session client (deadline (error "Session deadline required")))
 (defvar *broker-session* nil)
 (defvar *broker-control-fd* nil)
 (defvar *broker-prompt-fd* nil)
@@ -25,17 +25,14 @@
   (sb-sys:wait-until-fd-usable fd :input 0 nil))
 
 (defun broker-command-pending-p ()
-  (if *broker-control-fd*
-      (or (broker-readable-p *broker-control-fd*)
-          (and *broker-prompt-fd* (broker-readable-p *broker-prompt-fd*)))
-      (listen *terminal-io*)))
+  (or (and *broker-control-fd* (broker-readable-p *broker-control-fd*))
+      (and *broker-prompt-fd* (broker-readable-p *broker-prompt-fd*))))
 
 (defun broker-session-active-p ()
   ;; Only socket dispatch binds a session. Login and direct calls are independent.
   (or (null *broker-session*)
       (and (not (broker-command-pending-p))
-           (let ((deadline (broker-session-deadline *broker-session*)))
-             (or (null deadline) (< (broker-boot-seconds) deadline))))))
+           (< (broker-boot-seconds) (broker-session-deadline *broker-session*)))))
 
 (sb-alien:define-alien-type broker-ucred
     (sb-alien:struct ucred (pid sb-alien:int) (uid sb-alien:unsigned-int)

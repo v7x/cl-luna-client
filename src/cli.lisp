@@ -105,7 +105,7 @@
            (unless client (log-invocation inv))
            (if (member (operation-path descriptor) '(("access" "login") ("access" "logout")) :test #'equal)
                (progn
-                 (when broker (fail "Use the broker terminal to unlock or lock a profile"))
+                 (when broker (fail "Use luna-brokerctl to unlock or lock a profile"))
                  ;; These operations manage local credentials without an existing connection.
                  (unless connection (setf connection (make-client :policy effective))))
                (progn

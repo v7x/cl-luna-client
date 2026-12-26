@@ -23,7 +23,7 @@ import threading
 import time
 from types import SimpleNamespace
 
-from broker_daemon import BUILD, Broker, check_output, cluster, frame, read_status
+from broker_daemon import BUILD, check_output, cluster, frame, read_status
 
 
 BROKER = Path('/usr/local/bin/luna-broker')
@@ -57,7 +57,16 @@ def package(*args, remove=False, success=True):
 
 
 class Terminal:
-    expect = Broker.expect
+    def expect(self, prompt):
+        data = b''
+        deadline = time.monotonic() + 15
+        while not data.endswith(prompt):
+            ready, _, _ = select.select([self.tty], [], [], max(0, deadline - time.monotonic()))
+            if not ready or self.process.poll() is not None:
+                raise RuntimeError(f'Missing terminal prompt {prompt!r}, exit {self.process.poll()}')
+            data += os.read(self.tty, 4096)
+            assert len(data) < 65536
+        return check_output(data)
 
     def send(self, line):
         os.write(self.tty, line.encode() + b'\n')
@@ -191,7 +200,7 @@ def check_publication():
         fault.write_text('mv() {\n    command mv "$@"\n'
                          f'    if [ "$3" = "{destination}" ]; then kill -KILL $$; fi\n'
                          '}\n' + script.read_text())
-        result = subprocess.run(['sh', fault, 'install', 'systemd', ''], cwd=work,
+        result = subprocess.run(['sh', fault, 'install', ''], cwd=work,
                                 capture_output=True, timeout=60, **identity('root'))
         assert result.returncode == -signal.SIGKILL, (version, result.returncode)
         metadata(journal, 0, 0, stat.S_IFREG | 0o600)
@@ -199,12 +208,12 @@ def check_publication():
             # Even recovery must refuse a changed, already-renamed artifact.
             original = BROKER.read_bytes()
             BROKER.write_bytes(b'modified')
-            run('sh', script, 'adopt', 'systemd', 'absent', '0', success=False)
+            run('sh', script, 'adopt', 'absent', '0', success=False)
             assert journal.exists() and BROKER.read_bytes() == b'modified'
             BROKER.write_bytes(original)
         # Recovery precedes login lookup. This deliberately invalid request
         # cannot initiate a second publication and mask an incomplete replay.
-        run('sh', script, 'adopt', 'systemd', 'absent', '0', success=False)
+        run('sh', script, 'adopt', 'absent', '0', success=False)
         assert not journal.exists()
         for artifact, path in zip(artifacts, sources):
             assert artifact.read_bytes() == path.read_bytes()
@@ -215,29 +224,32 @@ def check_publication():
     print('Recovery after journal and all six artifact/receipt renames passed')
 
 
-def check_legacy_lock():
+def check_adoption():
+    ready('alice')
+    package('--user', 'alice', remove=True)
     lock = CONFIG / 'locks' / 'alice'
     lock.unlink()
     run('install', '-d', '-m', '0750', '-o', 'luna-alice', '-g', 'luna-alice', RUNTIME)
-    with terminal(BROKER, CONFIG / 'alice.json', user='luna-alice') as foreground:
-        foreground.finish(False)
+    # The retired config-only invocation must not start a second broker.
+    run(BROKER, CONFIG / 'alice.json', user='luna-alice', success=False)
     assert not (RUNTIME / 'broker.sock').exists()
     RUNTIME.rmdir()
     package('--adopt', 'alice')
+    ready('alice')
     metadata(lock, pwd.getpwnam('luna-alice').pw_uid, 0, stat.S_IFREG | 0o400)
-    # Model a foreground start paused inside its guard before bind. There is
-    # no runtime directory or service process to make check_idle fail.
+    package('--user', 'alice', remove=True)
+    # Refuse adoption while another process holds the lifecycle lock.
     with lock.open('rb') as held:
         fcntl.flock(held, fcntl.LOCK_SH)
-        package('--systemd', '--adopt', 'alice', success=False)
+        package('--adopt', 'alice', success=False)
         assert lock.stat().st_ino == os.fstat(held.fileno()).st_ino
         assert not (CONFIG / 'systemd' / 'alice').exists() and not RUNTIME.exists()
-    print('Missing lock refusal, foreground migration and pre-bind exclusion passed')
+    print('Service adoption and lifecycle lock exclusion passed')
 
 
 def provision(alice, bob):
     staging = Path('/home/builder/staged')
-    package('--systemd', '--destdir', staging)
+    package('--destdir', staging)
     for artifact in (UNIT, BROKER, CTL):
         assert (staging / artifact.relative_to('/')).is_file() and not artifact.exists()
     assert not CONFIG.exists()
@@ -250,51 +262,40 @@ def provision(alice, bob):
                 login, '--ca', site.config['ca']]
         if login == 'alice':
             args.extend(['--profile', 'spare', site.config['endpoint'], login, '--ca', site.config['ca']])
-            package(*args)
-        else:
-            package('--systemd', *args)
+        package(*args)
     for artifact in (BROKER, CTL):
         metadata(artifact, 0, 0, stat.S_IFREG | 0o755)
     metadata(UNIT, 0, 0, stat.S_IFREG | 0o644)
     metadata(CONFIG / 'package', 0, 0, stat.S_IFDIR | 0o700)
-    package('--systemd', '--user', 'luna-alice', '--profile', 'lab', alice.config['endpoint'],
+    package('--user', 'luna-alice', '--profile', 'lab', alice.config['endpoint'],
             'alice', success=False)
     assert not (CONFIG / 'luna-alice.json').exists()
     run('systemd-analyze', 'verify', UNIT)
     ready('bob')
-    check_legacy_lock()
+    check_adoption()
     shared = [BROKER, CTL, UNIT] + [CONFIG / 'package' / p.name for p in (BROKER, CTL, UNIT)]
     before = [p.stat().st_ino for p in shared]
-    run('install', '-d', '-m', '0750', '-o', 'luna-alice', '-g', 'luna-alice', RUNTIME)
-    with terminal(BROKER, CONFIG / 'alice.json', user='luna-alice') as foreground:
-        foreground.expect(b'broker> ')
-        package('--systemd', '--adopt', 'alice', success=False)
-        run('systemctl', 'start', ALICE)
-        assert (RUNTIME / 'broker.sock').is_socket()
-        foreground.send('quit')
-        foreground.finish()
-    RUNTIME.rmdir()
     # Refuse to hand a pre-existing runtime tree to the service manager.
     RUNTIME.mkdir()
     foreign = RUNTIME / 'unrelated'
     foreign.touch()
     original = foreign.stat()
-    package('--systemd', '--adopt', 'alice', success=False)
+    package('--adopt', 'alice', success=False)
     assert foreign.stat() == original
     foreign.unlink()
     RUNTIME.rmdir()
     run('usermod', '-aG', 'eve', 'luna-alice')
-    package('--systemd', '--adopt', 'alice', success=False)
+    package('--adopt', 'alice', success=False)
     assert not (CONFIG / 'systemd' / 'alice').exists()
     assert [p.stat().st_ino for p in shared] == before
     assert not (CONFIG / 'package' / 'pending').exists()
     run('usermod', '-G', '', 'luna-alice')
-    package('--systemd', '--adopt', 'alice')
+    package('--adopt', 'alice')
     ready('alice')
     config, saved = CONFIG / 'alice.json', CONFIG / 'saved-config'
     config.rename(saved)
     try:
-        package('--systemd', '--user', 'luna-alice', '--profile', 'lab', alice.config['endpoint'],
+        package('--user', 'luna-alice', '--profile', 'lab', alice.config['endpoint'],
                 'alice', success=False)
         assert not (CONFIG / 'luna-alice.json').exists()
         assert 'luna-luna-alice' not in {entry.pw_name for entry in pwd.getpwall()}
@@ -308,11 +309,10 @@ def provision(alice, bob):
         control('status', 'alice', success=False)
     finally:
         conflict.unlink()
-    with terminal(BROKER, CONFIG / 'alice.json', user='luna-alice') as foreground:
-        foreground.finish(False)
+    run(BROKER, CONFIG / 'alice.json', user='luna-alice', success=False)
     ready('alice')
     package(remove=True, success=False)
-    print('Installation, unit verification, foreground handoff and initial lock passed')
+    print('Installation, unit verification, adoption and initial lock passed')
 
 
 @contextmanager
@@ -465,7 +465,7 @@ def sessions(alice, bob):
     assert b'Invalid duration' in control('unlock', 'alice', 'lab', '0h', success=False)
     cli('alice', False)
     unlock('alice', alice)
-    # A live service whose opt-in marker disappears is not foreground-only.
+    # Missing enrollment metadata must invalidate fleet coverage.
     marker = CONFIG / 'systemd' / 'alice'
     saved = CONFIG / 'saved-marker'
     marker.rename(saved)
@@ -505,7 +505,7 @@ def sessions(alice, bob):
             assert read_status(stalled) is None and read_status(queued) == 'denied'
     assert alice.calls == before
     cli('bob', True)
-    package('--systemd', '--user', 'eve', '--profile', 'lab', alice.config['endpoint'],
+    package('--user', 'eve', '--profile', 'lab', alice.config['endpoint'],
             'eve', '--ca', alice.config['ca'])
     ready('eve')
     run('systemctl', 'stop', 'luna-broker@eve.service')
@@ -527,7 +527,7 @@ def sessions(alice, bob):
     cli('bob', False)
     print('Simultaneous pending, active and unavailable fleet lock passed')
     check_fake_control()
-    package('--systemd', '--user', 'eve', remove=True)
+    package('--user', 'eve', remove=True)
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGTSTP, signal.SIGQUIT):
         with terminal(CTL, 'unlock', 'alice', 'lab') as interrupted:
             interrupted.password('alice', alice)
@@ -563,7 +563,7 @@ def lifecycle(alice, bob):
     ready('alice')
     unlock('bob', bob)
     old = pid(BOB)
-    package('--systemd')
+    package()
     assert pid(BOB) == old
     cli('bob', True)
     run('systemctl', 'restart', BOB)
@@ -593,19 +593,18 @@ def teardown():
     run('systemctl', 'disable', '--now', ALICE)
     (CONFIG / 'systemd' / 'alice').unlink()
     run('install', '-d', '-m', '0750', '-o', 'luna-alice', '-g', 'luna-alice', RUNTIME)
-    with terminal(BROKER, config, user='luna-alice') as foreground:
-        foreground.finish(False)
+    run(BROKER, '--daemon', config, user='luna-alice', success=False)
     RUNTIME.rmdir()
     for login in ('alice', 'bob'):
         # Holding an advisory lock on client-readable JSON must not veto disable.
         with (CONFIG / f'{login}.json').open('rb') as config_file:
             fcntl.flock(config_file, fcntl.LOCK_SH)
-            package('--systemd', '--user', login, remove=True)
+            package('--user', login, remove=True)
         assert not (CONFIG / 'enrolled' / login).exists()
         assert not Path('/run/luna-' + login).exists()
         assert not (CONFIG / 'systemd' / login).exists()
         assert (CONFIG / f'{login}.json').is_file()
-        package('--systemd', '--user', login, remove=True)
+        package('--user', login, remove=True)
     # Even with only the lifecycle lock left, the service UID is reserved.
     saved = CONFIG / 'saved-config'
     config.rename(saved)
@@ -616,10 +615,7 @@ def teardown():
     finally:
         saved.rename(config)
     run('install', '-d', '-m', '0750', '-o', 'luna-alice', '-g', 'luna-alice', RUNTIME)
-    with terminal(BROKER, config, user='luna-alice') as foreground:
-        foreground.expect(b'broker> ')
-        foreground.send('quit')
-        foreground.finish()
+    run(BROKER, '--daemon', config, user='luna-alice', success=False)
     RUNTIME.rmdir()
     assert b'No managed brokers' in control('status')
     control('lock-all', success=False)

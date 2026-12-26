@@ -3,7 +3,7 @@
 set -eu
 umask 022
 export LC_COLLATE=C
-action=$1 mode=$2 client=$3
+action=$1 client=$2
 broker=/usr/local/bin/luna-broker
 ctl=${broker}ctl
 template=/etc/systemd/system/luna-broker@.service
@@ -19,7 +19,7 @@ exists() { [ -e "$1" ] || [ -L "$1" ]; }
 # Staging has no manager, inventory, receipts or privileged operations.
 if [ "$action" = stage ] || [ "$action" = unstage ]; then
     [ "$(id -u)" != 0 ] || die 'Stage as an ordinary user.'
-    dest=$(realpath -m -- "$3")
+    dest=$(realpath -m -- "$client")
     [ -n "$dest" ] && [ "$dest" != / ] || die 'Choose a separate staging directory.'
     for file in "$broker" "$ctl" "$template"; do
         [ "$(realpath -m -- "$dest$file")" = "$dest$file" ] || die 'Unsafe staging path.'
@@ -30,13 +30,13 @@ if [ "$action" = stage ] || [ "$action" = unstage ]; then
     fi
     install -DT -m 0755 build/luna-broker "$dest$broker"
     install -DT -m 0755 build/luna-brokerctl "$dest$ctl"
-    if [ "$mode" = systemd ]; then
-        install -DT -m 0644 broker/luna-broker@.service "$dest$template"
-    fi
+    install -DT -m 0644 broker/luna-broker@.service "$dest$template"
     exit 0
 fi
 
 [ "$(id -u)" = 0 ] || die 'Use the installer or uninstaller.'
+command -v systemctl >/dev/null || die 'Need systemctl.'
+systemctl show --property=Version >/dev/null
 case $action in
     install|remove) ;;
     create|adopt|disable)
@@ -122,7 +122,7 @@ finish_publication() {
         read -r publication || die 'Missing broker transaction type.'
         case $publication in
             systemd) for dir in /etc/systemd /etc/systemd/system; do directory "$dir" 755; done ;;
-            foreground) ;;
+            foreground) ;; # Finish a two-file transaction from an older installation.
             *) die 'Unknown broker transaction type.' ;;
         esac
         publish "$broker" 755
@@ -153,17 +153,12 @@ if exists "$pending"; then
 fi
 check_artifact "$broker" 755
 check_artifact "$ctl" 755
-if [ "$action" = remove ] && exists "$template"; then mode=systemd; fi
-if [ "$mode" = systemd ]; then
-    for dir in /etc/systemd /etc/systemd/system "$markers"; do directory "$dir" 755; done
-    check_artifact "$template" 644
-    command -v systemctl >/dev/null || die 'Need systemctl.'
-    systemctl show --property=Version >/dev/null
-    if [ "$action" = create ] || [ "$action" = adopt ]; then
-        for cmd in /usr/bin/curl pgrep timeout; do
-            command -v "$cmd" >/dev/null || die "Missing $cmd"
-        done
-    fi
+for dir in /etc/systemd /etc/systemd/system "$markers"; do directory "$dir" 755; done
+check_artifact "$template" 644
+if [ "$action" = create ] || [ "$action" = adopt ]; then
+    for cmd in /usr/bin/curl pgrep timeout; do
+        command -v "$cmd" >/dev/null || die "Missing $cmd"
+    done
 fi
 
 if [ "$action" = remove ]; then
@@ -175,31 +170,27 @@ if [ "$action" = remove ]; then
             done
         fi
     done
-    if [ "$mode" = systemd ] || [ -d /run/systemd/system ]; then
-        # list-unit-files can report only the template, not its enabled instances.
-        for dir in /etc/systemd/system /run/systemd/system; do
-            for link in "$dir"/*.wants/luna-broker@*.service "$dir"/*.requires/luna-broker@*.service; do
-                if exists "$link"; then die 'Remove broker enablement before uninstalling.'; fi
-            done
+    # list-unit-files can report only the template, not its enabled instances.
+    for dir in /etc/systemd/system /run/systemd/system; do
+        for link in "$dir"/*.wants/luna-broker@*.service "$dir"/*.requires/luna-broker@*.service; do
+            if exists "$link"; then die 'Remove broker enablement before uninstalling.'; fi
         done
-        # A pattern with no matches makes list-unit-files exit 1 on systemd 259.
-        # Check the full listing locally so manager errors still abort removal.
-        files=$(systemctl list-unit-files --no-legend --full)
-        while read -r name state rest; do
-            case $name:$state in
-                luna-broker@*.service:enabled|luna-broker@*.service:enabled-runtime)
-                    die 'Broker instances are enabled.' ;;
-            esac
-        done <<EOF
+    done
+    # A pattern with no matches makes list-unit-files exit 1 on systemd 259.
+    # Check the full listing locally so manager errors still abort removal.
+    files=$(systemctl list-unit-files --no-legend --full)
+    while read -r name state rest; do
+        case $name:$state in
+            luna-broker@*.service:enabled|luna-broker@*.service:enabled-runtime)
+                die 'Broker instances are enabled.' ;;
+        esac
+    done <<EOF
 $files
 EOF
-        live=$(systemctl list-units --no-legend --state=active,activating,deactivating,reloading 'luna-broker@*.service')
-        [ -z "$live" ] || die 'Broker instances are running.'
-    fi
-    if [ "$mode" = systemd ]; then
-        rm -f "$template" "$receipts/${template##*/}"
-        systemctl daemon-reload
-    fi
+    live=$(systemctl list-units --no-legend --state=active,activating,deactivating,reloading 'luna-broker@*.service')
+    [ -z "$live" ] || die 'Broker instances are running.'
+    rm -f "$template" "$receipts/${template##*/}"
+    systemctl daemon-reload
     rm -f "$broker" "$ctl" "$receipts/luna-broker" "$receipts/luna-brokerctl"
     exit 0
 fi
@@ -212,7 +203,7 @@ if [ "$action" = create ] || [ "$action" = adopt ]; then
     IFS=: read -r login _ uid _ <<EOF
 $entry
 EOF
-    [ "$login" = "$client" ] && [ "$uid" != 0 ] && [ "$uid" = "$4" ] &&
+    [ "$login" = "$client" ] && [ "$uid" != 0 ] && [ "$uid" = "$3" ] &&
         [ "$uid" = "$(id -u "$client")" ] || die 'Ambiguous or changed login.'
     if exists "$marker"; then die "Already managed: $client"; fi
     if exists "$reservation"; then die "Finish disabling $client before installation."; fi
@@ -226,7 +217,7 @@ EOF
         done
         for db in passwd group; do
             if getent "$db" "$service" >/dev/null; then
-                die "$service already exists. Use --systemd --adopt for a stopped broker."
+                die "$service already exists. Use --adopt for a stopped broker."
             elif [ "$?" != 2 ]; then
                 die "Cannot check $db for $service."
             fi
@@ -261,7 +252,7 @@ check_idle() {
     fi
 }
 
-lock_mode() {
+lock_instance() {
     # Only the service and root can open this stable inode. A client with
     # read access to the JSON must not be able to veto a handoff via flock.
     owner=$(id -u "$service")
@@ -269,14 +260,13 @@ lock_mode() {
     [ -f "$lock" ] && [ ! -L "$lock" ] && [ "$(stat -c %u:%g:%a:%h "$lock")" = "$owner:0:400:1" ] ||
         die "Unexpected lifecycle lock: $lock"
     exec 8<"$lock"
-    flock -n 8 || die "Broker mode busy: $client"
+    flock -n 8 || die "Broker instance busy: $client"
 }
 
 withdraw() {
     systemctl disable --now "$unit"
     check_stopped
-    # Remove the unit's opt-in, but retain foreground exclusion across a
-    # failed drain or interrupted handoff. A second disable finishes it.
+    # Keep the enrollment record until the final stop has been verified.
     if exists "$marker"; then rm "$marker"; fi
     systemctl stop "$unit"
     check_stopped
@@ -294,7 +284,7 @@ if [ "$action" = disable ]; then
         exit 0
     fi
     check_unit
-    lock_mode
+    lock_instance
     withdraw
     echo "Disabled $unit. Account and configuration retained."
     exit 0
@@ -315,27 +305,27 @@ cleanup() {
         set +e
         (set -e; withdraw)
         if [ "$?" != 0 ]; then
-            echo "Verify $unit and retry sh ./uninstall-broker.sh --systemd --user $client" >&2
+            echo "Verify $unit and retry sh ./uninstall-broker.sh --user $client" >&2
         fi
     fi
     if [ -n "$partial" ]; then
-        echo "Inspect $service and $config. After provisioning, retry with --systemd --adopt $client." >&2
+        echo "Inspect $service and $config. After provisioning, retry with --adopt $client." >&2
     fi
     exit "$result"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 manifest=$(mktemp "$receipts/.prepare.XXXXXXXX")
-printf '%s\n' "$mode" >"$manifest"
+echo systemd >"$manifest"
 stage_file build/luna-broker "$broker" 755
 stage_file build/luna-brokerctl "$ctl" 755
 validator=$staged
-if [ "$mode" = systemd ]; then stage_file broker/luna-broker@.service "$template" 644; fi
+stage_file broker/luna-broker@.service "$template" 644
 if [ "$action" = create ]; then
     partial=yes
     useradd -r -U -M -s /usr/sbin/nologin "$service"
     tmp=$(mktemp "$base/.new.XXXXXXXX")
-    install -T -o root -g "$service" -m 0640 "$5" "$tmp"
+    install -T -o root -g "$service" -m 0640 "$4" "$tmp"
     ln -T "$tmp" "$config"
     rm "$tmp"
     tmp=
@@ -344,14 +334,9 @@ if [ "$action" = create ]; then
 fi
 if [ "$action" != install ]; then
     # Validate with the proposed executable, not a possibly older installation.
-    if [ "$mode" = systemd ]; then
-        "$validator" --validate "$client"
-        lock_mode
-        if exists "$template"; then check_stopped; else check_idle; fi
-    else
-        "$validator" --validate-foreground "$client"
-        lock_mode
-    fi
+    "$validator" --validate "$client"
+    lock_instance
+    if exists "$template"; then check_stopped; else check_idle; fi
 fi
 
 sync -f "$manifest"
@@ -361,7 +346,7 @@ sync -f "$receipts"
 recovering=no
 finish_publication
 echo 'Restart existing brokers explicitly to use the new binary. Restarts end sessions.'
-if [ "$action" = install ] || [ "$mode" != systemd ]; then partial=; exit 0; fi
+if [ "$action" = install ]; then exit 0; fi
 
 # Check manager state again with the installed template before activation.
 check_stopped

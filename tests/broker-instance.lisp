@@ -34,16 +34,7 @@
            (assert (equal '("alice.json" "bob.json") (sort names #'string<)))
            (assert (instance-lstat link))
            (assert (handler-case (progn (check-instance-entry link #'sb-posix:s-isreg uid gid #o640) nil)
-                     (luna-error () t)))
-           (let ((fd (sb-posix:open file sb-posix:o-rdonly)))
-             (unwind-protect
-                  (progn
-                    ;; The installer cannot acquire LOCK_EX during a foreground session.
-                    (call-with-foreground-lock file (lambda () (assert (= -1 (broker-flock fd 6)))))
-                    (assert (zerop (broker-flock fd 6)))
-                    (assert (handler-case (call-with-foreground-lock file (constantly nil))
-                              (luna-error () t))))
-               (sb-posix:close fd))))
+                      (luna-error () t))))
       (ignore-errors (sb-posix:unlink link))
       (ignore-errors (sb-posix:unlink file))
       (sb-posix:rmdir dir))))

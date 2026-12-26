@@ -1,4 +1,4 @@
-"""Exercise the saved broker and CLI with private PTYs and disposable HTTPS servers."""
+"""Exercise the broker daemon and CLI with disposable sockets and HTTPS servers."""
 import argparse
 import base64
 from contextlib import contextmanager, ExitStack
@@ -7,14 +7,12 @@ import json
 import os
 from pathlib import Path
 import secrets
-import select
 import shutil
 import signal
 import socket
 import ssl
 import subprocess
 import tempfile
-import termios
 import threading
 import time
 
@@ -199,7 +197,7 @@ class Broker:
         self.sock = home / 'broker.sock'
         self.client = None if single else CLIENT
         self.env = dict(HOME=str(home), TMPDIR=str(home), PATH='/usr/bin:/bin', LANG='C.UTF-8')
-        self.exe = home / ('luna-broker-test' if single else 'luna-broker')
+        self.exe = home / 'luna-broker-test'
         for binary in (self.exe, home / 'luna'):
             shutil.copy(BUILD / binary.name, binary)
             binary.chmod(0o755)
@@ -209,61 +207,76 @@ class Broker:
             for profile in ('lab', 'west', 'badca', 'badhost')) + '))')
         self.settings.chmod(0o644)
 
-    def expect(self, prompt):
-        data = b''
-        deadline = time.monotonic() + 15
-        while not data.endswith(prompt):
-            ready, _, _ = select.select([self.tty], [], [], max(0, deadline - time.monotonic()))
-            if not ready or self.process.poll() is not None:
-                raise RuntimeError(f'Missing terminal prompt {prompt!r}, exit {self.process.poll()}')
-            data += os.read(self.tty, 4096)
-            assert len(data) < 65536
-        return check_output(data)
+    def send_control(self, conn, *fields):
+        body = '\n'.join(('1', 'fixture', str(self.uid), *fields)).encode()
+        conn.sendall(len(body).to_bytes(2, 'big') + body)
 
-    def command(self, command, password=None):
-        os.write(self.tty, command.encode() + b'\n')
-        if password:
-            self.expect(b'Password: ')
-            deadline = time.monotonic() + 2
-            while termios.tcgetattr(self.tty)[3] & termios.ECHO:
-                assert time.monotonic() < deadline, 'Password prompt left echo enabled'
-                time.sleep(0.01)
-            os.write(self.tty, password.encode() + b'\n')
-        result = self.expect(b'broker> ')
-        assert termios.tcgetattr(self.tty)[3] & termios.ECHO
-        return result
+    def reply(self, conn):
+        def receive(size):
+            data = bytearray()
+            while len(data) < size:
+                chunk = conn.recv(size - len(data))
+                if not chunk:
+                    raise EOFError('Truncated control reply')
+                data.extend(chunk)
+            return bytes(data)
+
+        length = int.from_bytes(receive(2), 'big')
+        fields = check_output(receive(length)).decode().split('\n')
+        assert fields[:3] == ['1', 'fixture', str(self.uid)]
+        return fields[3:]
 
     @contextmanager
-    def running(self, profiles, uid, *, eof=False, exit_code=None):
+    def control(self, *fields):
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(15)
+            conn.connect(str(self.home / 'control.sock'))
+            self.send_control(conn, *fields)
+            yield conn
+
+    def unlock(self, profile, password, duration='8h'):
+        with self.control('unlock', profile, duration) as conn:
+            assert self.reply(conn)[:2] == ['prompt', profile]
+            self.send_control(conn, 'password', password)
+            assert self.reply(conn) in (['unlocked'], ['failed'])
+
+    def status(self):
+        with self.control('status') as conn:
+            reply = self.reply(conn)
+            assert reply[0] == 'status'
+            return dict(zip(reply[1::3], reply[2::3], strict=True))
+
+    @contextmanager
+    def running(self, profiles, uid, *, exit_code=None):
+        self.uid = uid
         config = self.home / 'config.json'
         config.write_text(json.dumps(dict(uid=uid, socket=str(self.sock), profiles=profiles)))
         config.chmod(0o644)
         files = set(self.home.rglob('*'))
-        with ExitStack() as stack:
-            self.tty, slave = os.openpty()
-            stack.callback(os.close, self.tty)
-            stack.callback(os.close, slave)
-            self.process = stack.enter_context(subprocess.Popen(
-                ['setsid', '--ctty', self.exe, config], cwd=self.home,
-                env=dict(self.env, SSLKEYLOGFILE=str(self.home / 'forbidden-key-log')),
-                stdin=slave, stdout=slave, stderr=slave,
-                **run_as(SERVICE if self.client else None)))
+        args = [self.exe, config]
+        if self.client is None:
+            args.append('--single-uid')
+        with subprocess.Popen(args, cwd=self.home, stdin=subprocess.DEVNULL,
+                              env=dict(self.env, SSLKEYLOGFILE=str(self.home / 'forbidden-key-log')),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              **run_as(SERVICE if self.client else None)) as process:
+            self.process = process
             try:
-                self.expect(b'broker> ')
+                deadline = time.monotonic() + 15
+                while not (self.home / 'control.sock').is_socket():
+                    assert process.poll() is None and time.monotonic() < deadline, 'Broker startup failed'
+                    time.sleep(0.02)
                 assert self.sock.is_socket() and self.sock.stat().st_mode & 0o777 == 0o660
+                assert self.status() == dict.fromkeys(profiles, 'locked')
                 yield
                 if exit_code is None:
-                    os.write(self.tty, b'\x04' if eof else b'quit\n')
-                    exit_code = 0
-                assert self.process.wait(timeout=10) == exit_code
-                assert termios.tcgetattr(self.tty)[3] & termios.ECHO
-                tail = b''
-                while select.select([self.tty], [], [], 0)[0]:
-                    tail += os.read(self.tty, 4096)
-                check_output(tail)
+                    process.terminate()
+                    exit_code = 128 + signal.SIGTERM
+                assert process.wait(timeout=10) == exit_code
+                check_output(process.stdout.read())
             finally:
-                if self.process.poll() is None:
-                    self.process.kill()
+                if process.poll() is None:
+                    process.kill()
         assert files == set(self.home.rglob('*')), 'Unexpected files or socket after shutdown'
 
     def cli(self, profile, success, command='access whoami'):
@@ -345,24 +358,23 @@ def check_lock_priority(broker, lab):
     with broker.pending(frame()) as current:
         assert started.wait(timeout=10), 'First request did not reach /whoami'
         with broker.pending(frame()) as queued:
-            # Wait for terminal echo so both inputs are ready when the first request finishes.
-            os.write(broker.tty, b'lock lab\n')
-            broker.expect(b'lock lab\r\n')
-            resume.set()
-            assert read_status(current) == 'ok'
-            broker.expect(b'broker> ')
+            with broker.control('lock', 'lab') as lock:
+                resume.set()
+                assert read_status(current) == 'ok'
+                assert broker.reply(lock) == ['lock', 'lab', '1', '0']
             assert read_status(queued) == 'denied'
     assert lab.calls == before + ['/whoami']
 
 
 def check_stalled_reads(broker, lab):
     for data in (b'', frame()[:8], frame()):
-        broker.command('unlock lab', lab.password)
+        broker.unlock('lab', lab.password)
         before = lab.calls[:]
         with broker.pending(data, incomplete=True) as stalled, broker.pending(frame()) as queued:
             time.sleep(0.2)  # Let the broker start waiting for data or EOF.
             start = time.monotonic()
-            broker.command('lock lab')
+            with broker.control('lock', 'lab') as lock:
+                assert broker.reply(lock) == ['lock', 'lab', '1', '0']
             assert time.monotonic() - start < 2, 'Lock waited for the peer deadline'
             assert read_status(stalled) is None
             assert read_status(queued) == 'denied'
@@ -370,14 +382,14 @@ def check_stalled_reads(broker, lab):
 
 
 def check_unlock(broker, lab):
-    broker.command('unlock lab', lab.password)
+    broker.unlock('lab', lab.password)
     before = lab.calls[:]
-    broker.command('unlock lab', marker() + '"' + marker())
+    broker.unlock('lab', marker() + '"' + marker())
     assert broker.request(frame()) == 'denied'
     ca = Path(lab.config['ca'])
     ca.chmod(0o664)
     try:
-        broker.command('unlock lab', lab.password)
+        broker.unlock('lab', lab.password)
         assert broker.request(frame()) == 'denied'
     finally:
         ca.chmod(0o644)
@@ -387,7 +399,7 @@ def check_unlock(broker, lab):
     lab.password = str(10**12 + secrets.randbelow(10**12))
     MARKERS.append(lab.password.encode())
     try:
-        broker.command('unlock lab', lab.password)
+        broker.unlock('lab', lab.password)
         broker.cli('lab', True)
         lab.numeric_echo = True
         for command in ('access whoami', 'node list', 'node show n1'):
@@ -403,11 +415,10 @@ def check_shutdown(broker, profiles, uid, lab):
         for state in ('idle', 'prompt', 'http'):
             with broker.running(profiles, uid, exit_code=128 + sig), ExitStack() as pending:
                 if state == 'prompt':
-                    os.write(broker.tty, b'unlock lab\n')
-                    broker.expect(b'Password: ')
-                    assert not termios.tcgetattr(broker.tty)[3] & termios.ECHO
+                    conn = pending.enter_context(broker.control('unlock', 'lab', '8h'))
+                    assert broker.reply(conn)[:2] == ['prompt', 'lab']
                 elif state == 'http':
-                    broker.command('unlock lab', lab.password)
+                    broker.unlock('lab', lab.password)
                     started, resume = threading.Event(), threading.Event()
                     lab.pause_whoami = started, resume, True
                     pending.enter_context(broker.pending(frame()))
@@ -415,10 +426,10 @@ def check_shutdown(broker, profiles, uid, lab):
                     assert started.wait(timeout=10)
                 broker.process.send_signal(sig)
                 assert broker.process.wait(timeout=5) == 128 + sig, (sig, state)
-    with broker.running(profiles, uid, exit_code=0), broker.pending(b'', incomplete=True):
+    with broker.running(profiles, uid, exit_code=128 + signal.SIGTERM), broker.pending(b'', incomplete=True):
         time.sleep(0.2)
-        os.write(broker.tty, b'quit\n')
-        assert broker.process.wait(timeout=2) == 0
+        broker.process.terminate()
+        assert broker.process.wait(timeout=2) == 128 + signal.SIGTERM
 
 
 def exercise(broker, lab, west, ini, lode):
@@ -431,20 +442,20 @@ def exercise(broker, lab, west, ini, lode):
     with broker.running(profiles, uid):
         broker.cli('lab', False)
         for profile in ('badca', 'badhost'):
-            broker.command(f'unlock {profile}', lab.password)
+            broker.unlock(profile, lab.password)
             broker.cli(profile, False)
         assert not lab.calls and not west.calls
         lab.ttl = 3
-        broker.command('unlock lab', lab.password)
+        broker.unlock('lab', lab.password)
         assert lab.calls == ['/token']
         lab.ttl = 3600
         broker.cli('lab', True)
-        broker.command('unlock west', marker())
+        broker.unlock('west', marker())
         broker.cli('west', False)
-        broker.command('unlock west', west.password)
+        broker.unlock('west', west.password)
         broker.cli('west', True)
-        listing = broker.command('list')
-        assert b'lab' in listing and b'west' in listing
+        listing = broker.status()
+        assert listing['lab'] == listing['west'] == 'unlocked'
         before = lab.calls[:], west.calls[:]
         for data in (b'not json\n', frame()[:-1], frame() * 2, frame(profile='missing'),
                      frame(headers={'x-access-tokens': 'override'}), frame(endpoint=west.config['endpoint']),
@@ -507,8 +518,8 @@ def exercise(broker, lab, west, ini, lode):
         check_lock_priority(broker, lab)
         broker.cli('lab', False)
         broker.cli('west', True)
-        broker.command('unlock lab 3s', lab.password)
-        assert b'lab unlocked (' in broker.command('list')
+        broker.unlock('lab', lab.password, '3s')
+        assert broker.status()['lab'] == 'unlocked'
         # A request partway through the session must not reset its lifetime.
         time.sleep(1.5)
         assert broker.request(frame()) == 'ok'
@@ -523,11 +534,11 @@ def exercise(broker, lab, west, ini, lode):
     assert not ini.calls
     broker.cli('native', True)
     assert ini.calls == ['/version', '/whoami']
-    with broker.running(profiles, uid, eof=True):
+    with broker.running(profiles, uid):
         broker.cli('west', False)
     if not broker.client:
         with broker.running(profiles, uid + 1):
-            broker.command('unlock lab', lab.password)
+            broker.unlock('lab', lab.password)
             before = lab.calls[:]
             assert broker.request(frame()) in (None, 'denied')
             assert before == lab.calls
@@ -539,7 +550,7 @@ def exercise(broker, lab, west, ini, lode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--single-uid', action='store_true', help='Use the test-only broker build')
+    parser.add_argument('--single-uid', action='store_true', help='Use one UID for the test fixture')
     parser.add_argument('--lode', nargs=argparse.REMAINDER, help='Run SDK checks against the fixture')
     args = parser.parse_args()
     single = args.single_uid

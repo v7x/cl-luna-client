@@ -19,16 +19,16 @@ build/luna-brokerctl: build/luna-broker
 	$(LOAD) --eval '(asdf:load-system :cl-luna-client/broker)' \
 	  --eval '(sb-ext:save-lisp-and-die "$@" :executable t :save-runtime-options t :toplevel (function luna::brokerctl-main))'
 
-# Only this disposable test image permits a same-UID fixture. Never install it.
+# Run the broker loop with disposable identities and sockets in integration tests.
 build/luna-broker-test: build/luna-broker tests/broker-fixture.lisp
 	$(LOAD) --eval '(asdf:load-system :cl-luna-client/broker)' --load tests/broker-fixture.lisp \
-	  --eval '(sb-ext:save-lisp-and-die "$@" :executable t :save-runtime-options t :toplevel (function luna::broker-main))'
+	  --eval '(sb-ext:save-lisp-and-die "$@" :executable t :save-runtime-options t :toplevel (function luna::broker-test-main))'
 
 .PHONY: check-broker check-broker-uids
 check-broker: build/luna build/luna-broker-test
 	/usr/bin/python3 -B tools/broker_daemon.py --single-uid
 
-check-broker-uids: all
+check-broker-uids: build/luna build/luna-broker-test
 	unshare --map-auto --map-root-user --fork --mount sh -ec 'mount -t tmpfs -o mode=0755 tmpfs /tmp; exec /usr/bin/python3 -B tools/broker_daemon.py'
 
 test:
@@ -72,10 +72,9 @@ check-inventory: build/luna
 check-clusterctl: build/luna
 	build/daemon-venv/bin/python -B tools/local_daemon.py --inventory --clusterctl
 
-install: build/luna build/luna-broker build/luna-brokerctl
+# Install the system service separately with install-broker.sh.
+install: build/luna
 	install -Dm755 $< $(DESTDIR)$(PREFIX)/bin/luna
-	install -Dm755 build/luna-broker $(DESTDIR)$(PREFIX)/bin/luna-broker
-	install -Dm755 build/luna-brokerctl $(DESTDIR)$(PREFIX)/bin/luna-brokerctl
 	install -Dm644 completions/luna $(DESTDIR)$(PREFIX)/share/bash-completion/completions/luna
 
 clean:

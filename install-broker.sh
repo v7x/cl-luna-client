@@ -2,13 +2,13 @@
 set -eu
 
 usage() {
-    echo 'Usage: ./install-broker.sh [--systemd] [--destdir /absolute/staging/directory]'
-    echo '       ./install-broker.sh [--systemd] --user LOGIN --profile NAME HTTPS-ORIGIN USERNAME [--ca FILE] ...'
-    echo '       ./install-broker.sh [--systemd] --adopt LOGIN'
+    echo 'Usage: ./install-broker.sh [--destdir /absolute/staging/directory]'
+    echo '       ./install-broker.sh --user LOGIN --profile NAME HTTPS-ORIGIN USERNAME [--ca FILE] ...'
+    echo '       ./install-broker.sh --adopt LOGIN'
     echo 'Build both executables as an ordinary user. Stage without sudo using --destdir.'
     echo 'With --user provision a new broker. Repeat --profile for additional controllers.'
     echo 'Never supply passwords or tokens. For an existing stopped broker use --adopt.'
-    echo 'With --systemd install the template and activate only a specified login.'
+    echo 'Install the systemd unit and both programs. Enable and start the specified login.'
 }
 
 die() {
@@ -16,13 +16,8 @@ die() {
     exit 1
 }
 
-mode=foreground
 action=install
 client= uid= draft= destdir=
-if [ "${1-}" = --systemd ]; then
-    mode=systemd
-    shift
-fi
 if [ "$#" = 1 ] && [ "$1" = --help ]; then
     usage
     exit 0
@@ -59,7 +54,7 @@ fi
 
 make build/luna-broker build/luna-brokerctl
 if [ -n "$destdir" ]; then
-    exec /bin/sh broker/package.sh stage "$mode" "$destdir"
+    exec /bin/sh broker/package.sh stage "$destdir"
 fi
 sudo /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 \
-    /bin/sh broker/package.sh "$action" "$mode" "$client" "$uid" "$draft"
+    /bin/sh broker/package.sh "$action" "$client" "$uid" "$draft"

@@ -7,7 +7,13 @@
 (defconstant +control-frame-limit+ 32768)
 
 (defun control-duration (text)
-  (parse-broker-duration text +control-duration-size+))
+  "Parse a positive decimal count with one unit, bounded before integer conversion."
+  (when (<= 2 (length text) +control-duration-size+)
+    (let* ((end (1- (length text)))
+           (scale (case (char text end) (#\s 1) (#\m 60) (#\h 3600))))
+      (when (and scale (char/= #\0 (char text 0))
+                 (loop for i below end always (char<= #\0 (char text i) #\9)))
+        (* scale (parse-integer text :end end))))))
 
 (defun control-integer (text &optional maximum)
   ;; Converting hours to seconds can add four digits in place of the unit.
@@ -169,7 +175,6 @@
     (fail "Invalid installation check"))
   (let ((login (second args)))
     (cond ((equal (first args) "--validate") (broker-instance login :preflight t))
-          ((equal (first args) "--validate-foreground") (broker-instance login :preflight :foreground))
           ((equal (first args) "--ready")
            (with-broker-io (3)
              (let ((instance (broker-instance login)))

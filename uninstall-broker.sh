@@ -3,9 +3,9 @@ set -eu
 
 usage() {
     echo 'Usage: ./uninstall-broker.sh [--destdir /absolute/staging/directory]'
-    echo '       ./uninstall-broker.sh --systemd --user LOGIN'
-    echo 'Disable and stop each managed instance with --systemd --user before removing shared files.'
-    echo 'Quit running foreground brokers first. Keep accounts and configurations.'
+    echo '       ./uninstall-broker.sh --user LOGIN'
+    echo 'Disable and stop each managed instance with --user before removing shared files.'
+    echo 'Keep accounts and configurations.'
     echo 'With --destdir remove staged files without sudo.'
 }
 
@@ -18,11 +18,11 @@ if [ "$#" = 1 ] && [ "$1" = --help ]; then
     usage
     exit 0
 elif [ "$#" = 2 ] && [ "$1" = --destdir ] && [ "${2#/}" != "$2" ]; then
-    exec /bin/sh broker/package.sh unstage systemd "$2"
-elif [ "$#" = 3 ] && [ "$1" = --systemd ] && [ "$2" = --user ]; then
-    set -- disable systemd "$3"
+    exec /bin/sh broker/package.sh unstage "$2"
+elif [ "$#" = 2 ] && [ "$1" = --user ]; then
+    set -- disable "$2"
 elif [ "$#" = 0 ]; then
-    set -- remove foreground ''
+    set -- remove ''
 else
     usage >&2
     exit 2

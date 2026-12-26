@@ -1,11 +1,5 @@
 (in-package #:luna)
 
-(defun prompt-broker-password ()
-  "Use the broker's trusted terminal, never redirected stdin."
-  (unless (typep *terminal-io* 'sb-sys:fd-stream) (fail "Terminal required"))
-  (let ((*standard-input* *terminal-io*))
-    (http-hidden-prompt (sb-sys:fd-stream-fd *terminal-io*) *luna-password-prompt* *terminal-io*)))
-
 (defun broker-host-p (host)
   ;; Curl also understands shortened, octal and hexadecimal IPv4 addresses.
   ;; Require dotted decimal whenever every label looks numeric.

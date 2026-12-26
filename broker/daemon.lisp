@@ -62,6 +62,9 @@
              (control-challenge target name seconds)))
           (t (fail "Invalid broker command")))))
 
+(defun control-peer-authorized-p (peer)
+  (zerop (broker-peer-uid peer)))
+
 (defun accept-control (state listener)
   (let ((peer (sb-bsd-sockets:socket-accept listener))
         (instance (daemon-state-instance state))
@@ -69,7 +72,7 @@
     (when peer
       (unwind-protect
            (handler-case
-               (when (zerop (broker-peer-uid (broker-close-on-exec peer)))
+               (when (control-peer-authorized-p (broker-close-on-exec peer))
                  (let ((request (read-control peer instance 256)))
                    (unless (broker-readable-p (sb-bsd-sockets:socket-file-descriptor peer))
                      (write-control peer instance (daemon-command state peer request))
