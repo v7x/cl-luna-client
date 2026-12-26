@@ -238,7 +238,15 @@ Save one data form in ~luna.sexp~ next to the global ~init.lisp~. For a dedicate
  :profiles ((:east :directory "/home/alice/.config/luna/east/" :policy :read)))
 #+end_src
 
-Create that directory with mode 0700. Save ~luna.ini~ inside with mode 0600. Replace the example values with the certificate hostname and port, trusted CA path and Luna credentials from your administrator. Omit ~CA_FILE~ for system trust. The Lode requires verified HTTPS and caches the token in this directory.
+Before saving credentials, add the profile directory to [[https://github.com/lambda-symbolics/autolith/releases/tag/v0.80.0][Autolith 0.80.0]]'s protected folders. Put this form after ~(in-package :autolith)~ in your global ~init.lisp~, adjust the path and restart Autolith:
+
+#+begin_src lisp
+(pushnew "~/.config/luna/east/" *tool-path-blacklist* :test #'equal)
+#+end_src
+
+Use =~/.config/luna/= to protect all profiles under that directory. Autolith blocks native tool path arguments for the folder and its contents, even in full-access mode. This setting does not restrict shell commands, Lisp code, indexed searches or the Lode itself.
+
+Create the profile directory with mode 0700. Save ~luna.ini~ inside with mode 0600. Replace the example values with the certificate hostname and port, trusted CA path and Luna credentials from your administrator. Omit ~CA_FILE~ for system trust. The Lode requires verified HTTPS and caches the token in this directory.
 
 #+begin_example
 [API]
@@ -312,7 +320,9 @@ Load ~:cl-luna-client/cli~ for ~luna:parse-cli~, ~luna:render-result~ and ~luna:
 
 ** Protected Lode inputs
 
-For operations that require private files, add an ~:inputs~ mapping to the connection. For example, to permit login with a complete private INI, use this profile entry, adjusting both paths:
+For operations that require private files, add an ~:inputs~ mapping to the connection. Keep ~login.ini~ in the protected profile directory with mode 0600. If you store it elsewhere, add its parent directory to ~*tool-path-blacklist*~ in ~init.lisp~ and restart Autolith.
+
+To permit login with a complete private INI, adjust both paths in this profile entry:
 
 #+begin_src lisp
 (:east :directory "/home/alice/.config/luna/east/" :policy :admin
