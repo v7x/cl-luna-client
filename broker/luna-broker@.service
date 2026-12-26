@@ -1,0 +1,30 @@
+[Unit]
+Description=Luna credential broker for %i
+ConditionPathExists=/etc/luna-broker/systemd/%i
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=exec
+User=luna-%i
+Group=luna-%i
+RuntimeDirectory=luna-%i
+RuntimeDirectoryMode=0750
+UMask=0077
+ExecStart=/usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C.UTF-8 /usr/local/bin/luna-broker --daemon /etc/luna-broker/%i.json
+# The broker unwinds socket cleanup and exits with 128 + SIGTERM.
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5s
+KillMode=control-group
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+LimitCORE=0
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+StandardInput=null
+
+[Install]
+WantedBy=multi-user.target

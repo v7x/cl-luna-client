@@ -49,12 +49,17 @@ def check_processes(broker):
         if name == 'curl':
             try:
                 targets = {os.readlink(fd) for fd in (path / 'fd').iterdir()}
-                sockets = {f'socket:[{row.split()[6]}]' for row in Path('/proc/net/unix').read_text().splitlines()
-                           if row.endswith(' ' + str(broker.sock))}
+                listeners = (' ' + str(broker.sock), ' ' + str(broker.sock.with_name('control.sock')))
+                rows = [row.split() for row in Path('/proc/net/unix').read_text().splitlines()
+                        if row.endswith(listeners)]
+                sockets = {f'socket:[{row[6]}]' for row in rows}
                 if sockets & targets or any(t.startswith(('/dev/tty', '/dev/pts/')) for t in targets):
                     broker.checked.add('INHERITED')
                 if sockets and targets:
                     broker.checked.add('curl/fd')
+                    for row in rows:
+                        if row[3] == '00010000':  # listening, not just an accepted connection
+                            broker.checked.add('listener/' + Path(row[-1]).name)
             except (PermissionError, FileNotFoundError):
                 pass
         for field in ('cmdline', 'environ'):

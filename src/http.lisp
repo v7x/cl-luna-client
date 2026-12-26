@@ -172,6 +172,28 @@
           when (< end (length result)) return (subseq result 0 end)
           do (adjust-array result (min capacity (* 2 end))))))
 
+;; Give the isolated helper a separate budget for pipe I/O and exit. Curl's
+;; max-time applies to the transfer, not to reading its configuration.
+(defvar *http-helper-seconds* nil)
+
+;; An isolated helper that cannot be reaped is a fatal broker failure, not a
+;; recoverable transport error. Unwind to the supervisor for group cleanup.
+(define-condition http-helper-stuck (serious-condition) ())
+
+(defun finish-http-helper (process completed)
+  (cond (*isolated-curl*
+         (handler-case
+             (sb-sys:with-deadline (:seconds 2)
+               (unless completed
+                 (when (uiop:process-alive-p process)
+                   (uiop:terminate-process process :urgent t)))
+               (loop while (uiop:process-alive-p process) do (sleep 0.01))
+               (uiop:wait-process process))
+           ((or error sb-ext:timeout) () (error 'http-helper-stuck))))
+        (t
+         (unless completed (ignore-errors (uiop:terminate-process process :urgent t)))
+         (uiop:wait-process process))))
+
 (defun http-curl-run (configuration)
   ;; Curl >= 7.83 supplies header_json. Keep the write-out marker outside
   ;; the body, even for an empty response or arbitrary binary content.
@@ -189,14 +211,21 @@
                               :element-type '(unsigned-byte 8)
                               (when *isolated-curl* '(:environment ("LC_ALL=C")))))
               bytes status)
-          (unwind-protect
-               (with-open-stream (out (uiop:process-info-output process))
-                 (with-open-stream (in (uiop:process-info-input process))
-                   (write-sequence input in))
-                 (setf bytes (http-read-octets out)))
-            (unless bytes (ignore-errors (uiop:terminate-process process :urgent t)))
-            (setf status (uiop:wait-process process)))
+          (flet ((exchange ()
+                   (with-open-stream (out (uiop:process-info-output process))
+                     (with-open-stream (in (uiop:process-info-input process))
+                       (write-sequence input in))
+                     (http-read-octets out))))
+            (unwind-protect
+                 (setf bytes
+                       (if *http-helper-seconds*
+                           (sb-sys:with-deadline (:seconds *http-helper-seconds*)
+                             (prog1 (exchange)
+                               (loop while (uiop:process-alive-p process) do (sleep 0.01))))
+                           (exchange)))
+              (setf status (finish-http-helper process bytes))))
           (values bytes status))
+      (sb-ext:timeout () (http-fail "HTTP helper timed out"))
       (transport-error (condition) (error condition))
       (error () (http-fail "Cannot execute HTTP request using curl")))))
 
@@ -220,6 +249,10 @@
   (handler-case
       (let* ((url (http-url base request))
              (config (http-curl-config request url verify token ca-file))
+             (*http-helper-seconds*
+               (when *isolated-curl*
+                 (let ((budget (+ 5 (or (request-timeout request) 20))))
+                   (min budget (or *http-helper-seconds* budget)))))
              ;; Even a GET can mutate Luna. Never replay a strict request.
              (retries (if (and (not *strict-http*) (not probe) (eql (search "https://" base) 0)) 6 0)))
         (loop for attempt from 0

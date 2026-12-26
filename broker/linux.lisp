@@ -18,11 +18,22 @@
 
 (defstruct broker-session client deadline)
 (defvar *broker-session* nil)
+(defvar *broker-control-fd* nil)
+(defvar *broker-prompt-fd* nil)
+
+(defun broker-readable-p (fd)
+  (sb-sys:wait-until-fd-usable fd :input 0 nil))
+
+(defun broker-command-pending-p ()
+  (if *broker-control-fd*
+      (or (broker-readable-p *broker-control-fd*)
+          (and *broker-prompt-fd* (broker-readable-p *broker-prompt-fd*)))
+      (listen *terminal-io*)))
 
 (defun broker-session-active-p ()
   ;; Only socket dispatch binds a session. Login and direct calls are independent.
   (or (null *broker-session*)
-      (and (not (listen *terminal-io*))
+      (and (not (broker-command-pending-p))
            (let ((deadline (broker-session-deadline *broker-session*)))
              (or (null deadline) (< (broker-boot-seconds) deadline))))))
 
@@ -98,15 +109,20 @@
             (fail "Unsafe broker file")))))
   path)
 
-(defun call-with-broker-socket (path function)
+(defun broker-close-on-exec (socket)
+  (sb-posix:fcntl (sb-bsd-sockets:socket-file-descriptor socket) sb-posix:f-setfd 1) ; FD_CLOEXEC
+  socket)
+
+(defun call-with-broker-socket (path function &key (mode #o660))
   (trusted-broker-path path :socket t)
   (let ((listener (make-instance 'sb-bsd-sockets:local-socket :type :stream)) created)
     (unwind-protect
          (progn
+           (broker-close-on-exec listener)
            ;; bind refuses a pre-existing entry. Never unlink one to make room.
            (sb-bsd-sockets:socket-bind listener path)
            (setf created (sb-posix:lstat path))
-           (sb-posix:chmod path #o660)
+           (sb-posix:chmod path mode)
            (sb-bsd-sockets:socket-listen listener 8)
            (funcall function listener))
       (sb-bsd-sockets:socket-close listener)

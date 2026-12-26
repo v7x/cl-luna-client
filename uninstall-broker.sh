@@ -3,32 +3,29 @@ set -eu
 
 usage() {
     echo 'Usage: ./uninstall-broker.sh [--destdir /absolute/staging/directory]'
-    echo 'Quit running brokers first. Use sudo only to remove /usr/local/bin/luna-broker.'
-    echo 'With --destdir, remove the staged executable without sudo.'
+    echo '       ./uninstall-broker.sh --systemd --user LOGIN'
+    echo 'Disable and stop each managed instance with --systemd --user before removing shared files.'
+    echo 'Quit running foreground brokers first. Keep accounts and configurations.'
+    echo 'With --destdir remove staged files without sudo.'
 }
-
-destdir=
-if [ "$#" = 1 ] && [ "$1" = --help ]; then
-    usage
-    exit 0
-elif [ "$#" = 2 ] && [ "$1" = --destdir ] && [ "${2#/}" != "$2" ]; then
-    destdir=$2
-elif [ "$#" != 0 ]; then
-    usage >&2
-    exit 2
-fi
 
 if [ "$(id -u)" = 0 ]; then
     echo 'Run the uninstaller as an ordinary user, not as root.' >&2
     exit 1
 fi
-
-if [ -z "$destdir" ]; then
-    exec sudo /usr/bin/rm -f -- /usr/local/bin/luna-broker
+CDPATH= cd -- "$(dirname -- "$0")"
+if [ "$#" = 1 ] && [ "$1" = --help ]; then
+    usage
+    exit 0
+elif [ "$#" = 2 ] && [ "$1" = --destdir ] && [ "${2#/}" != "$2" ]; then
+    exec /bin/sh broker/package.sh unstage systemd "$2"
+elif [ "$#" = 3 ] && [ "$1" = --systemd ] && [ "$2" = --user ]; then
+    set -- disable systemd "$3"
+elif [ "$#" = 0 ]; then
+    set -- remove foreground ''
+else
+    usage >&2
+    exit 2
 fi
-
-if [ "$destdir/usr/local/bin" -ef /usr/local/bin ]; then
-    echo 'The staging path points to the system bin directory.' >&2
-    exit 1
-fi
-exec /usr/bin/rm -f -- "$destdir/usr/local/bin/luna-broker"
+exec sudo /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 \
+    /bin/sh broker/package.sh "$@"
