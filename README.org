@@ -471,11 +471,11 @@ Run commands from the checkout root. Use ~make check~ for the ASDF suites (~make
 
 In the plugin checkout, run ~make check-lode~ for SDK, mock dispatch and loopback TLS tests (curl and OpenSSL 3). Run ~make check-host~ with Linux Autolith 0.78.0 and 0.78.1 releases installed and ~bwrap~ available. Set ~AUTOLITH_RELEASES~ to override the releases directory. Allow the host to create its own verification sandbox. These tests use disposable homes and exercise installation, help, reload, restart, disablement and uninstall without a controller.
 
-Run ~make check-broker~ as a non-root user with Python 3.10+ and OpenSSL. The loopback HTTPS tests use a separate test executable with disposable sockets and identities. For three separate UIDs, run ~make check-broker-uids~ with util-linux ~unshare~ and subordinate UID and GID mappings.
+Run ~make check-broker~ as a non-root user with SBCL and OpenSSL 3 (~openssl~ and ~libssl.so.3~). The loopback HTTPS tests use a separate test executable with disposable sockets and identities. For three separate UIDs, run ~make check-broker-uids~ with util-linux ~unshare~ and ~setpriv~ and subordinate UID and GID mappings.
 
 Run ~make check-broker-lode~ in the plugin checkout with the Autolith SDK to exercise Lode tool calls against the same single-UID fixture, including both unlocked clusters and a locked profile.
 
-Run the destructive two-boot test in ~tools/broker_systemd.py~ only in a disposable offline systemd VM. Follow its guest prerequisites and first/second boot instructions. Use freshly built production binaries, separate local UIDs and a persistent guest disk. Check the installed unit with ~systemd-analyze verify /etc/systemd/system/luna-broker@.service~ in the guest. Discard the disk afterwards.
+Run the destructive systemd tests only in a disposable offline VM with a persistent disk. Follow the guest setup instructions in ~tests/broker-systemd.lisp~. As guest root, run ~sbcl --script tests/broker-systemd.lisp first~ from the checkout, reboot, then run ~sbcl --script tests/broker-systemd.lisp second~. Discard the disk afterwards.
 
 ** Regenerate the grammar and fixtures
 

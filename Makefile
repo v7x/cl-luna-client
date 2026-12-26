@@ -26,10 +26,10 @@ build/luna-broker-test: build/luna-broker tests/broker-fixture.lisp
 
 .PHONY: check-broker check-broker-uids
 check-broker: build/luna build/luna-broker-test
-	/usr/bin/python3 -B tools/broker_daemon.py --single-uid
+	$(SBCL) --script tests/broker-daemon.lisp --single-uid
 
 check-broker-uids: build/luna build/luna-broker-test
-	unshare --map-auto --map-root-user --fork --mount sh -ec 'mount -t tmpfs -o mode=0755 tmpfs /tmp; exec /usr/bin/python3 -B tools/broker_daemon.py'
+	unshare --map-auto --map-root-user --fork --mount sh -ec 'mount -t tmpfs -o mode=0755 tmpfs /tmp; exec $(SBCL) --script tests/broker-daemon.lisp'
 
 test:
 	$(LOAD) --eval '(asdf:test-system :cl-luna-client)'
@@ -49,7 +49,7 @@ check-lode:
 	$(LODE_LOAD) --eval '(asdf:test-system "luna-lode-tests")'
 
 check-broker-lode: build/luna build/luna-broker-test
-	/usr/bin/python3 -B tools/broker_daemon.py --single-uid --lode $(LODE_LOAD) \
+	$(SBCL) --script tests/broker-daemon.lisp --single-uid --lode $(LODE_LOAD) \
 	  --eval '(asdf:load-system "luna-lode-tests")' --eval '(luna-lode::test-running-broker)'
 
 check-host:
